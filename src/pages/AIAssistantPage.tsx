@@ -6,8 +6,6 @@ import {
   Bot,
   Sparkles,
   Send,
-  Wand2,
-  ListFilter,
   FileText,
   Hash,
   RefreshCcw,
@@ -25,7 +23,7 @@ export const AIAssistantPage: React.FC = () => {
   const [chatMessages, setChatMessages] = useState<Array<{ sender: 'user' | 'assistant'; text: string; toolCallsCount?: number; isSuspicious?: boolean }>>([
     {
       sender: 'assistant',
-      text: "Hello! I am your AI CreatorHub Assistant powered by Gemini 2.5 Flash. I can query your real post database using function calling! Try asking me:\n• 'How many published vs draft posts do I have?'\n• 'Search my posts about AI'\n• 'What is my top content category?'",
+      text: "Hello! I am your AI CreatorHub Assistant powered by Gemini 3.6 Flash. I can query your real post database using function calling! Try asking me:\n• 'How many published vs draft posts do I have?'\n• 'Search my posts about AI'\n• 'What is my top content category?'",
     },
   ]);
   const [chatInput, setChatInput] = useState('');
@@ -229,7 +227,7 @@ export const AIAssistantPage: React.FC = () => {
             AI Creator Studio & Assistant
           </h1>
           <p className="text-xs text-slate-400 mt-1">
-            Server-side Gemini 2.5 Flash with Function Calling & Prompt Injection Defense
+            Server-side Gemini 3.6 Flash with Function Calling & Prompt Injection Defense
           </p>
         </div>
       </div>

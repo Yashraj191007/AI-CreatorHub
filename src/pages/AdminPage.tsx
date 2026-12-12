@@ -8,12 +8,8 @@ import {
   Bot,
   AlertTriangle,
   Trash2,
-  CheckCircle2,
-  XCircle,
   RefreshCw,
   Search,
-  Shield,
-  Layers,
 } from 'lucide-react';
 
 export const AdminPage: React.FC = () => {

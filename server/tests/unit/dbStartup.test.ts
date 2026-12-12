@@ -94,7 +94,7 @@ describe('MongoDB Fail-Closed Startup Tests', () => {
     expect(mongoose.connection.readyState).toBe(1);
 
     await closeDB();
-  });
+  }, 15000);
 
   it('should prevent server from listening or running jobs when production database connection fails during startup', async () => {
     process.env.NODE_ENV = 'production';

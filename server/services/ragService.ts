@@ -3,6 +3,7 @@ import { KnowledgeDoc, IKnowledgeDoc } from '../models/KnowledgeDoc.js';
 import { sanitizeAndGuardPrompt } from '../utils/promptDefense.js';
 import { RAG_SYSTEM_PROMPT } from '../utils/promptTemplates.js';
 import { calculateTokenUsageAndCost, UsageCalculationResult } from '../utils/costMonitor.js';
+import { getGeminiModel, getGeminiEmbeddingModel } from '../utils/geminiConfig.js';
 
 function getAIClient(): GoogleGenAI {
   return new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY || 'MISSING_KEY' });
@@ -54,7 +55,7 @@ export async function generateEmbedding(text: string): Promise<number[]> {
     try {
       const ai = getAIClient();
       const response = await ai.models.embedContent({
-        model: 'text-embedding-004',
+        model: getGeminiEmbeddingModel(),
         contents: text,
       });
       const values = (response as any).embedding?.values || (response as any).embeddings?.[0]?.values;
@@ -195,12 +196,16 @@ ${defense.wrappedUserContent}`;
   let replyText = '';
   if (process.env.GEMINI_API_KEY) {
     try {
+      const model = getGeminiModel();
       const response = await ai.models.generateContent({
-        model: 'gemini-3.6-flash',
+        model,
         contents: prompt,
       });
       replyText = response.text || '';
     } catch (e) {
+      if ((e as Error).message?.includes('Invalid GEMINI_MODEL configuration')) {
+        throw e;
+      }
       replyText = `Synthesized answer based on retrieved context (${chunks.length} sources matched): ${contextBlock.substring(0, 300)}...`;
     }
   } else {
@@ -210,7 +215,7 @@ ${defense.wrappedUserContent}`;
         : `No matching background context retrieved for query: "${query}".`);
   }
 
-  const usage = calculateTokenUsageAndCost(prompt, replyText, 'gemini-3.6-flash');
+  const usage = calculateTokenUsageAndCost(prompt, replyText, getGeminiModel());
 
   return {
     reply: replyText,

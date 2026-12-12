@@ -1,20 +1,42 @@
 import { Server as HttpServer } from 'http';
 import { Server, Socket } from 'socket.io';
 import jwt from 'jsonwebtoken';
+import { getJwtSecret } from '../utils/jwtConfig.js';
+import { isOriginAllowed } from '../app.js';
 
 let io: Server | null = null;
 
 export const initWebSocket = (server: HttpServer) => {
-  const JWT_SECRET = process.env.JWT_SECRET;
-  if (!JWT_SECRET) {
-    throw new Error('JWT_SECRET environment variable is required for WebSocket authentication.');
-  }
+  const JWT_SECRET = process.env.JWT_SECRET?.trim()
+    ? getJwtSecret()
+    : (() => {
+        throw new Error('JWT_SECRET environment variable is required for WebSocket authentication.');
+      })();
 
   io = new Server(server, {
     cors: {
-      origin: true,
+      origin: (origin, callback) => {
+        if (!origin) {
+          return callback(null, false);
+        }
+        if (isOriginAllowed(origin)) {
+          return callback(null, true);
+        }
+        return callback(null, false);
+      },
       credentials: true,
-    }
+    },
+    allowRequest: (req, callback) => {
+      const origin = req.headers.origin;
+      // Non-browser clients without an Origin header are permitted to proceed to JWT authentication
+      if (!origin) {
+        return callback(null, true);
+      }
+      if (isOriginAllowed(origin)) {
+        return callback(null, true);
+      }
+      return callback('Origin not allowed by CORS', false);
+    },
   });
 
   io.use((socket: Socket, next) => {

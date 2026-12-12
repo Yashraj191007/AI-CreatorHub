@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../services/api';
 import { DashboardStats } from '../types';
+import { getApiErrorMessage } from '../utils/apiError';
 import {
   FileText,
   CheckCircle2,
@@ -19,20 +20,24 @@ export const DashboardPage: React.FC = () => {
   const { user } = useAuth();
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const fetchStats = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await api.get('/content/dashboard/stats');
+      if (res.data.success) {
+        setStats(res.data.stats);
+      }
+    } catch (err) {
+      setError(getApiErrorMessage(err, 'Failed to load dashboard statistics.'));
+    } finally {
+      setLoading(false);
+    }
+  };
 
   useEffect(() => {
-    const fetchStats = async () => {
-      try {
-        const res = await api.get('/content/dashboard/stats');
-        if (res.data.success) {
-          setStats(res.data.stats);
-        }
-      } catch (err) {
-        console.error('Failed to load dashboard stats:', err);
-      } finally {
-        setLoading(false);
-      }
-    };
     fetchStats();
   }, []);
 
@@ -71,6 +76,19 @@ export const DashboardPage: React.FC = () => {
       </div>
 
       {/* Metrics Grid */}
+      {error && (
+        <div className="p-4 rounded-2xl bg-red-500/10 border border-red-500/30 flex items-center justify-between gap-4">
+          <p className="text-xs font-semibold text-red-400">{error}</p>
+          <button
+            type="button"
+            onClick={fetchStats}
+            className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-700 text-xs font-semibold transition-colors"
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
         <div className="p-5 rounded-2xl bg-slate-900 border border-slate-800 space-y-2">
           <div className="flex items-center justify-between text-slate-400 text-xs font-semibold">

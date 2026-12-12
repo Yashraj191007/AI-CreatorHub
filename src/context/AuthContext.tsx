@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { User } from '../types';
 import { api } from '../services/api';
+import { parseStoredUser, classifyAuthVerifyError } from '../utils/authStorage';
 
 interface AuthContextType {
   user: User | null;
@@ -16,8 +17,12 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(() => {
-    const saved = localStorage.getItem('creatorhub_user');
-    return saved ? JSON.parse(saved) : null;
+    const raw = localStorage.getItem('creatorhub_user');
+    const parsed = parseStoredUser(raw);
+    if (raw !== null && !parsed) {
+      localStorage.removeItem('creatorhub_user');
+    }
+    return parsed;
   });
   const [token, setToken] = useState<string | null>(() => {
     return localStorage.getItem('creatorhub_token');
@@ -33,11 +38,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             setUser(res.data.user);
             localStorage.setItem('creatorhub_user', JSON.stringify(res.data.user));
           }
-        } catch {
-          logout();
+        } catch (err) {
+          const action = classifyAuthVerifyError(err);
+          if (action === 'clear' || action === 'disabled') {
+            logout();
+          }
+        } finally {
+          setLoading(false);
         }
+      } else {
+        setLoading(false);
       }
-      setLoading(false);
     };
     verifyAuth();
   }, []);

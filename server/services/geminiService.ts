@@ -10,8 +10,7 @@ import {
   STREAMING_SYSTEM_PROMPT
 } from '../utils/promptTemplates.js';
 import { creatorToolDeclarations, executeToolCall } from './geminiTools.js';
-
-const apiKey = process.env.GEMINI_API_KEY || '';
+import { getGeminiModel } from '../utils/geminiConfig.js';
 
 function getAIClient(): GoogleGenAI {
   if (!process.env.GEMINI_API_KEY) {
@@ -39,7 +38,7 @@ User Content Topic:
 ${defense.wrappedUserContent}`;
 
   const response = await ai.models.generateContent({
-    model: 'gemini-3.6-flash',
+    model: getGeminiModel(),
     contents: prompt,
     config: {
       temperature: 0.7,
@@ -81,7 +80,7 @@ Topic Details:
 ${defense.wrappedUserContent}`;
 
   const response = await ai.models.generateContent({
-    model: 'gemini-3.6-flash',
+    model: getGeminiModel(),
     contents: prompt,
     config: {
       temperature: 0.7,
@@ -112,7 +111,7 @@ Original Text:
 ${defense.wrappedUserContent}`;
 
   const response = await ai.models.generateContent({
-    model: 'gemini-3.6-flash',
+    model: getGeminiModel(),
     contents: prompt,
     config: {
       temperature: 0.6,
@@ -141,7 +140,7 @@ Original Content:
 ${defense.wrappedUserContent}`;
 
   const response = await ai.models.generateContent({
-    model: 'gemini-3.6-flash',
+    model: getGeminiModel(),
     contents: prompt,
   });
 
@@ -169,7 +168,7 @@ Topic:
 ${defense.wrappedUserContent}`;
 
   const response = await ai.models.generateContent({
-    model: 'gemini-3.6-flash',
+    model: getGeminiModel(),
     contents: prompt,
   });
 
@@ -196,7 +195,7 @@ export async function runAssistantToolChat(
 
   // Initial call with Function Declarations
   const initialResponse = await ai.models.generateContent({
-    model: 'gemini-3.6-flash',
+    model: getGeminiModel(),
     contents: prompt,
     config: {
       tools: [{ functionDeclarations: creatorToolDeclarations }],
@@ -226,7 +225,7 @@ export async function runAssistantToolChat(
     ];
 
     const finalResponse = await ai.models.generateContent({
-      model: 'gemini-3.6-flash',
+      model: getGeminiModel(),
       contents: followUpPrompt as any,
     });
 
@@ -259,7 +258,7 @@ export async function generateContentStream(
   if (process.env.GEMINI_API_KEY) {
     try {
       const responseStream = await ai.models.generateContentStream({
-        model: 'gemini-3.6-flash',
+        model: getGeminiModel(),
         contents: prompt,
         config: { temperature: 0.7 },
       });

@@ -11,17 +11,43 @@ export const loginSchema = z.object({
   password: z.string().min(1, 'Password is required'),
 });
 
-export const updateProfileSchema = z.object({
-  name: z.string().min(2, 'Name must be at least 2 characters').max(100).optional(),
-  bio: z.string().max(500, 'Bio cannot exceed 500 characters').optional(),
-  avatar: z.string().optional(),
-  socialHandles: z.object({
-    twitter: z.string().optional(),
-    instagram: z.string().optional(),
-    youtube: z.string().optional(),
-    linkedin: z.string().optional(),
-  }).optional(),
-});
+const safeAvatarSchema = z
+  .string()
+  .trim()
+  .max(500, 'Avatar URL cannot exceed 500 characters')
+  .refine(
+    (val) =>
+      val === '' ||
+      val.startsWith('/uploads/') ||
+      /^https?:\/\/[^\s<>"']+$/i.test(val),
+    'Avatar must be a valid HTTP(S) URL or uploaded media path'
+  );
+
+const safeHandleSchema = z
+  .string()
+  .trim()
+  .max(150, 'Social handle cannot exceed 150 characters')
+  .refine(
+    (val) => !/javascript:/i.test(val) && !/<\s*script/i.test(val),
+    'Social handle contains unsafe content'
+  );
+
+export const updateProfileSchema = z
+  .object({
+    name: z.string().trim().min(2, 'Name must be at least 2 characters').max(100, 'Name cannot exceed 100 characters').optional(),
+    bio: z.string().trim().max(500, 'Bio cannot exceed 500 characters').optional(),
+    avatar: safeAvatarSchema.optional(),
+    socialHandles: z
+      .object({
+        twitter: safeHandleSchema.optional(),
+        instagram: safeHandleSchema.optional(),
+        youtube: safeHandleSchema.optional(),
+        linkedin: safeHandleSchema.optional(),
+      })
+      .strict()
+      .optional(),
+  })
+  .strict();
 
 export const changePasswordSchema = z.object({
   currentPassword: z.string().min(1, 'Current password is required'),

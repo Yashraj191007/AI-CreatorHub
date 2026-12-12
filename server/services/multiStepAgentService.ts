@@ -3,6 +3,7 @@ import { sanitizeAndGuardPrompt } from '../utils/promptDefense.js';
 import { getPlannerPromptTemplate, getGeneratorSystemPrompt } from '../utils/promptTemplates.js';
 import { retrieveRelevantChunks, RetrievedChunk } from './ragService.js';
 import { calculateTokenUsageAndCost, UsageCalculationResult } from '../utils/costMonitor.js';
+import { getGeminiModel } from '../utils/geminiConfig.js';
 
 function getAIClient(): GoogleGenAI {
   return new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY || 'MISSING_KEY' });
@@ -117,7 +118,7 @@ export async function executePlannerStage(
       // Use official Gemini structured output: responseMimeType + responseSchema
       // This enforces the JSON schema at the API level — not just via prompt instructions.
       const response = await ai.models.generateContent({
-        model: 'gemini-3.6-flash',
+        model: getGeminiModel(),
         contents: prompt,
         config: {
           responseMimeType: 'application/json',
@@ -205,7 +206,7 @@ ${plan.suggestedSections.map((s, i) => `${i + 1}. ${s}`).join('\n')}
   if (process.env.GEMINI_API_KEY) {
     try {
       const response = await ai.models.generateContent({
-        model: 'gemini-3.6-flash',
+        model: getGeminiModel(),
         contents: prompt,
       });
       rawDraft = response.text || '';
@@ -326,7 +327,7 @@ export class AgentOrchestrator {
 
     const totalDurationMs = Date.now() - startTime;
     const fullPromptText = `${topic} (${platform} - ${tone})`;
-    const totalUsage = calculateTokenUsageAndCost(fullPromptText, refinerRes.output.finalContent, 'gemini-3.6-flash');
+    const totalUsage = calculateTokenUsageAndCost(fullPromptText, refinerRes.output.finalContent, getGeminiModel());
 
     return {
       executionId,

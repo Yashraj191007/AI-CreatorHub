@@ -1,6 +1,5 @@
 import { Request, Response } from 'express';
 import { getPlans, getBillingHistory, subscribeToPlan } from '../services/billingService.js';
-import { IUser } from '../models/User.js';
 import { AuthRequest } from '../middleware/authMiddleware.js';
 import { subscribeSchema } from '../validators/billingValidator.js';
 

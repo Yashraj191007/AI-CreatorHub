@@ -14,6 +14,7 @@ import {
 } from '../services/oauthService.js';
 import { storeExchangeCode, consumeExchangeCode } from '../services/oauthStore.js';
 import { oauthCodeExchangeSchema } from '../validators/authValidator.js';
+import { isJwtConfigError } from '../utils/jwtConfig.js';
 
 function getCookie(req: Request, name: string): string | undefined {
   const cookieHeader = req.headers.cookie;
@@ -146,6 +147,10 @@ export async function handleGoogleCallback(req: Request, res: Response, next: Ne
     try {
       statePayload = await verifyOAuthState(state, 'google', cookieNonce);
     } catch (stateErr: any) {
+      if (isJwtConfigError(stateErr)) {
+        next(stateErr);
+        return;
+      }
       if (isApi) {
         res.status(400).json({ success: false, error: stateErr.message });
         return;
@@ -224,6 +229,10 @@ export async function handleGoogleCallback(req: Request, res: Response, next: Ne
 
     res.redirect(redirectUrl);
   } catch (error: any) {
+    if (isJwtConfigError(error)) {
+      next(error);
+      return;
+    }
     const statusCode = error.statusCode || 400;
     const message = error.message || 'OAuth authentication failed.';
 

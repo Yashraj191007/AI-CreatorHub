@@ -1,18 +1,17 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { api } from '../services/api';
+import { getApiErrorMessage } from '../utils/apiError';
 import { ContentCategory, Platform, ContentStatus } from '../types';
 import { PromptInjectionWarning } from '../components/PromptInjectionWarning';
+import { AuthenticatedImage } from '../components/AuthenticatedImage';
 import {
-  FileText,
   Sparkles,
   Bot,
   Save,
   ArrowLeft,
   Tag as TagIcon,
   Upload,
-  Image as ImageIcon,
-  CheckCircle2,
   AlertCircle,
   Copy,
   RefreshCw,
@@ -65,7 +64,7 @@ export const ContentFormPage: React.FC = () => {
             setAiCaptions(item.aiCaptions || []);
           }
         } catch (err: any) {
-          setError(err.response?.data?.error || 'Failed to load content item');
+          setError(getApiErrorMessage(err, 'Failed to load content item'));
         } finally {
           setLoading(false);
         }
@@ -103,7 +102,7 @@ export const ContentFormPage: React.FC = () => {
       }
       navigate('/content');
     } catch (err: any) {
-      setError(err.response?.data?.error || 'Failed to save content post');
+      setError(getApiErrorMessage(err, 'Failed to save content post'));
     } finally {
       setSaving(false);
     }
@@ -460,7 +459,7 @@ export const ContentFormPage: React.FC = () => {
               </label>
               {mediaUrl ? (
                 <div className="relative rounded-xl overflow-hidden border border-slate-700 bg-slate-950">
-                  <img src={mediaUrl} alt="Featured" className="w-full h-36 object-cover" />
+                  <AuthenticatedImage src={mediaUrl} alt="Featured" className="w-full h-36 object-cover" />
                   <button
                     type="button"
                     onClick={() => setMediaUrl('')}

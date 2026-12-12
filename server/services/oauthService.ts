@@ -4,9 +4,7 @@ import axios from 'axios';
 import { OAuth2Client } from 'google-auth-library';
 import { User, IUser } from '../models/User.js';
 import { markStateNonceConsumed } from './oauthStore.js';
-
-const JWT_SECRET = process.env.JWT_SECRET || 'aicreatorhub_secure_jwt_secret_key_2026_xyz';
-const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '7d';
+import { getJwtSecret, getJwtExpiresIn, isJwtConfigError } from '../utils/jwtConfig.js';
 
 export const googleAuthClient = new OAuth2Client();
 
@@ -107,7 +105,7 @@ export function generateOAuthState(
     createdAt: Date.now(),
   };
 
-  const stateToken = jwt.sign(payload, JWT_SECRET, { expiresIn: '10m' });
+  const stateToken = jwt.sign(payload, getJwtSecret(), { expiresIn: '10m' });
   return { stateToken, nonce };
 }
 
@@ -126,8 +124,11 @@ export async function verifyOAuthState(
 
   let decoded: OAuthStatePayload;
   try {
-    decoded = jwt.verify(stateToken, JWT_SECRET) as OAuthStatePayload;
+    decoded = jwt.verify(stateToken, getJwtSecret()) as OAuthStatePayload;
   } catch (err: any) {
+    if (isJwtConfigError(err)) {
+      throw err;
+    }
     if (err.name === 'TokenExpiredError') {
       throw new Error('OAuth state has expired. Please initiate login again.');
     }
@@ -138,8 +139,11 @@ export async function verifyOAuthState(
     throw new Error(`State provider mismatch: expected ${expectedProvider}, got ${decoded.provider}`);
   }
 
-  // Double-submit cookie verification if client sent the state cookie
-  if (cookieNonce && cookieNonce !== decoded.nonce) {
+  // Double-submit cookie verification (strictly required on all callbacks)
+  if (!cookieNonce) {
+    throw new Error('CSRF validation failed: missing OAuth state cookie.');
+  }
+  if (cookieNonce !== decoded.nonce) {
     throw new Error('CSRF validation failed: state nonce does not match cookie nonce.');
   }
 
@@ -286,7 +290,7 @@ export async function fetchGoogleProfile(accessToken: string): Promise<GooglePro
  * Issues application JWT token for an authenticated user.
  */
 export function issueUserToken(userId: string): string {
-  return jwt.sign({ id: userId }, JWT_SECRET, { expiresIn: JWT_EXPIRES_IN as any });
+  return jwt.sign({ id: userId }, getJwtSecret(), { expiresIn: getJwtExpiresIn() as any });
 }
 
 /**
