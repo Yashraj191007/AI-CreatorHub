@@ -16,6 +16,37 @@ import { storeExchangeCode, consumeExchangeCode } from '../services/oauthStore.j
 import { oauthCodeExchangeSchema } from '../validators/authValidator.js';
 import { isJwtConfigError } from '../utils/jwtConfig.js';
 
+function sanitizeOAuthCallbackError(error: any): { statusCode: number; message: string } {
+  const rawMessage = typeof error?.message === 'string' ? error.message : '';
+  const errName = typeof error?.name === 'string' ? error.name : '';
+
+  if (error?.code === 11000 || /E11000|duplicate key/i.test(rawMessage)) {
+    return {
+      statusCode: 409,
+      message: 'An account with these details already exists.',
+    };
+  }
+
+  const isInternalError =
+    /MongoServerError|MongoError|MongooseError|Prisma|Redis|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|TypeError|ReferenceError|SyntaxError/i.test(
+      `${errName} ${rawMessage}`
+    ) ||
+    /collection:|index:|dup key|mongodb:\/\/|rediss?:\/\//i.test(rawMessage);
+
+  if (isInternalError) {
+    return {
+      statusCode: 500,
+      message: 'Something went wrong while signing in. Please try again shortly.',
+    };
+  }
+
+  const statusCode = error?.statusCode || 400;
+  return {
+    statusCode,
+    message: rawMessage || 'OAuth authentication failed. Please try again.',
+  };
+}
+
 function getCookie(req: Request, name: string): string | undefined {
   const cookieHeader = req.headers.cookie;
   if (!cookieHeader) return undefined;
@@ -233,8 +264,14 @@ export async function handleGoogleCallback(req: Request, res: Response, next: Ne
       next(error);
       return;
     }
-    const statusCode = error.statusCode || 400;
-    const message = error.message || 'OAuth authentication failed.';
+
+    const { statusCode, message } = sanitizeOAuthCallbackError(error);
+    console.error('[OAuth Callback Error]', {
+      name: error?.name,
+      code: error?.code,
+      statusCode,
+      message: error?.message,
+    });
 
     if (isApi) {
       res.status(statusCode).json({ success: false, error: message });

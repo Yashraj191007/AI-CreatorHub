@@ -729,5 +729,41 @@ describe('OAuth 2.0 Social Authentication Tests', () => {
       expect(meRes.body.success).toBe(true);
       expect(meRes.body.user.email).toBe('roundtrip_oauth@example.com');
     });
+
+    it('should sanitize raw MongoDB E11000 and internal DB errors in OAuth callback without leaking details', async () => {
+      const { stateToken, nonce } = generateOAuthState('google', '/dashboard');
+
+      vi.spyOn(axios, 'post').mockResolvedValueOnce({
+        data: { access_token: 'mock_access_token' },
+      });
+      vi.spyOn(axios, 'get').mockResolvedValueOnce({
+        data: {
+          sub: 'google_dup_leak_test',
+          email: 'dupleak@example.com',
+          email_verified: true,
+          name: 'Dup Leak User',
+        },
+      });
+
+      const rawMongoErr: any = new Error(
+        'E11000 duplicate key error collection: test.users index: username_1 dup key: { username: null }'
+      );
+      rawMongoErr.code = 11000;
+      vi.spyOn(User, 'create').mockRejectedValueOnce(rawMongoErr);
+
+      const browserRes = await request(app)
+        .get(`/api/auth/google/callback?code=dup_code&state=${stateToken}`)
+        .set('Accept', 'text/html')
+        .set('Cookie', [`oauth_state_google=${nonce}`]);
+
+      expect(browserRes.status).toBe(302);
+      expect(browserRes.headers.location).toContain('/login?error=');
+      expect(browserRes.headers.location).not.toContain('E11000');
+      expect(browserRes.headers.location).not.toContain('username_1');
+      expect(browserRes.headers.location).not.toContain('test.users');
+      expect(decodeURIComponent(browserRes.headers.location)).toContain(
+        'An account with these details already exists.'
+      );
+    });
   });
 });

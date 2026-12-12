@@ -33,7 +33,7 @@ export const RegisterPage: React.FC = () => {
         navigate('/dashboard');
       }
     } catch (err: any) {
-      setError(getApiErrorMessage(err, 'Registration failed. Check inputs.'));
+      setError(getApiErrorMessage(err, 'Unable to create your account right now. Please try again.'));
     } finally {
       setLoading(false);
     }

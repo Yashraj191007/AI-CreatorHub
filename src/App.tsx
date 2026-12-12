@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { NotificationProvider, useNotification } from './context/NotificationContext';
 import { Navbar } from './components/Navbar';
 import { Sidebar } from './components/Sidebar';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { io, Socket } from 'socket.io-client';
 
 // Pages
@@ -19,8 +21,8 @@ import { AdminPage } from './pages/AdminPage';
 // Protected Layout Route Guard
 const ProtectedLayout: React.FC = () => {
   const { user, loading, token } = useAuth();
+  const { notify } = useNotification();
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
-  const [notification, setNotification] = useState<{ title: string; message: string; type: string } | null>(null);
 
   React.useEffect(() => {
     let socket: Socket | null = null;
@@ -33,9 +35,15 @@ const ProtectedLayout: React.FC = () => {
       });
 
       socket.on('ai_notification', (data) => {
-        setNotification(data);
-        // Auto-hide toast after 5 seconds
-        setTimeout(() => setNotification(null), 5000);
+        notify({
+          type:
+            data?.type === 'success' || data?.type === 'error' || data?.type === 'warning'
+              ? data.type
+              : 'info',
+          title: typeof data?.title === 'string' ? data.title : 'Notification',
+          message:
+            typeof data?.message === 'string' ? data.message : 'Background task updated.',
+        });
       });
 
       socket.on('connect_error', (err) => {
@@ -49,7 +57,7 @@ const ProtectedLayout: React.FC = () => {
         socket.disconnect();
       }
     };
-  }, [token]);
+  }, [token, notify]);
 
   if (loading) {
     return (
@@ -69,13 +77,6 @@ const ProtectedLayout: React.FC = () => {
         isSidebarOpen={isSidebarOpen}
         onToggleSidebar={() => setIsSidebarOpen((prev) => !prev)}
       />
-
-      {notification && (
-        <div className="fixed top-20 right-4 z-50 bg-emerald-900 border border-emerald-500 text-emerald-100 px-6 py-4 rounded shadow-lg animate-in fade-in slide-in-from-top-2 duration-300">
-          <h4 className="font-bold">{notification.title}</h4>
-          <p className="text-sm opacity-90">{notification.message}</p>
-        </div>
-      )}
 
       <div className="flex-1 flex overflow-hidden max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 gap-6">
         <Sidebar isOpen={isSidebarOpen} onClose={() => setIsSidebarOpen(false)} />
@@ -102,18 +103,22 @@ const ProtectedLayout: React.FC = () => {
 
 export default function App() {
   return (
-    <AuthProvider>
-      <BrowserRouter>
-        <Routes>
-          {/* Public Routes */}
-          <Route path="/" element={<LandingPage />} />
-          <Route path="/login" element={<LoginPage />} />
-          <Route path="/register" element={<RegisterPage />} />
+    <ErrorBoundary>
+      <NotificationProvider>
+        <AuthProvider>
+          <BrowserRouter>
+            <Routes>
+              {/* Public Routes */}
+              <Route path="/" element={<LandingPage />} />
+              <Route path="/login" element={<LoginPage />} />
+              <Route path="/register" element={<RegisterPage />} />
 
-          {/* Protected Routes */}
-          <Route path="/*" element={<ProtectedLayout />} />
-        </Routes>
-      </BrowserRouter>
-    </AuthProvider>
+              {/* Protected Routes */}
+              <Route path="/*" element={<ProtectedLayout />} />
+            </Routes>
+          </BrowserRouter>
+        </AuthProvider>
+      </NotificationProvider>
+    </ErrorBoundary>
   );
 }

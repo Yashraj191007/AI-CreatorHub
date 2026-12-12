@@ -39,6 +39,13 @@ export const subscribe = async (req: AuthRequest, res: Response) => {
     if (error.name === 'ZodError') {
       return res.status(400).json({ error: 'planId is required' });
     }
-    res.status(400).json({ error: error.message || 'Subscription failed' });
+    console.error('[Billing Subscribe Error]', error instanceof Error ? error.message : error);
+    const isKnownBusinessError =
+      typeof error?.message === 'string' && /plan not found/i.test(error.message);
+    res.status(isKnownBusinessError ? 400 : 500).json({
+      error: isKnownBusinessError
+        ? 'Plan not found'
+        : 'Unable to process subscription right now. Please try again shortly.',
+    });
   }
 };

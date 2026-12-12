@@ -29,7 +29,7 @@ export function errorHandler(
   // Handle Mongoose Duplicate Key Error
   if (err.code === 11000) {
     statusCode = 409;
-    message = 'Duplicate field value entered. Record already exists.';
+    message = 'An account with these details already exists.';
   }
 
   // Handle Mongoose CastError (invalid ObjectId)
@@ -53,10 +53,13 @@ export function errorHandler(
     message = err.message;
   }
 
-  if (process.env.NODE_ENV !== 'production' && statusCode === 500) {
-    console.error('SERVER ERROR STACK:', err);
-  } else if (process.env.NODE_ENV === 'production' && statusCode === 500) {
-    // Sanitize production 500 error responses to prevent leaking internal database, path, or API details
+  if (statusCode === 500) {
+    if (process.env.NODE_ENV !== 'production') {
+      console.error('SERVER ERROR STACK:', err);
+    } else {
+      console.error('SERVER ERROR:', err.name, err.message);
+    }
+    // Never leak internal database, collection, index, path, or API details to clients
     message = 'Internal Server Error';
     details = null;
   }

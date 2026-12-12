@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../services/api';
 import { getGoogleAuthStartUrl, parseOAuthCallbackParams, sanitizeClientReturnTo } from '../utils/oauthClient';
-import { getApiErrorMessage } from '../utils/apiError';
+import { getApiErrorMessage, sanitizeOAuthErrorParam } from '../utils/apiError';
 import { getInitialLoginCredentials } from '../utils/demoAuth';
 import { Sparkles, Mail, Lock, ArrowRight, AlertCircle, Shield } from 'lucide-react';
 
@@ -23,7 +23,7 @@ export const LoginPage: React.FC = () => {
     const { oauthCode, returnTo, oauthError } = parseOAuthCallbackParams(window.location.search);
 
     if (oauthError) {
-      setError(oauthError);
+      setError(sanitizeOAuthErrorParam(oauthError));
       window.history.replaceState({}, document.title, window.location.pathname);
     } else if (oauthCode) {
       // Immediately scrub the exchange code from the browser URL bar and history
@@ -71,7 +71,7 @@ export const LoginPage: React.FC = () => {
         navigate('/dashboard');
       }
     } catch (err: any) {
-      setError(getApiErrorMessage(err, 'Invalid credentials or server error.'));
+      setError(getApiErrorMessage(err, 'Unable to sign in. Please check your credentials and try again.'));
     } finally {
       setLoading(false);
     }

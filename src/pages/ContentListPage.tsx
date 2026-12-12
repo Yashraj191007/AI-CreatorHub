@@ -4,6 +4,7 @@ import { api } from '../services/api';
 import { ContentItem } from '../types';
 import { getApiErrorMessage } from '../utils/apiError';
 import { computePaginationAfterDelete } from '../utils/contentPagination';
+import { useNotification } from '../context/NotificationContext';
 import {
   FileText,
   PlusCircle,
@@ -15,6 +16,7 @@ import {
 } from 'lucide-react';
 
 export const ContentListPage: React.FC = () => {
+  const { notifySuccess, notifyError } = useNotification();
   const [contents, setContents] = useState<ContentItem[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -104,9 +106,10 @@ export const ContentListPage: React.FC = () => {
         } else {
           setContents((prev) => prev.filter((item) => item._id !== id));
         }
+        notifySuccess('Content deleted successfully.');
       }
     } catch (err) {
-      alert(getApiErrorMessage(err, 'Failed to delete content.'));
+      notifyError(getApiErrorMessage(err, 'We could not delete your content. Please try again.'));
     } finally {
       setDeletingId(null);
     }

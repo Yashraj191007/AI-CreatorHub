@@ -14,8 +14,10 @@ interface AuthenticatedImageProps {
 export const AuthenticatedImage: React.FC<AuthenticatedImageProps> = ({ src, alt, className }) => {
   const isProtectedLocalMedia = src.startsWith('/uploads/') || src.startsWith('/api/media/file/');
   const [resolvedSrc, setResolvedSrc] = useState<string>(isProtectedLocalMedia ? '' : src);
+  const [hasError, setHasError] = useState(false);
 
   useEffect(() => {
+    setHasError(false);
     if (!isProtectedLocalMedia) {
       setResolvedSrc(src);
       return;
@@ -37,6 +39,7 @@ export const AuthenticatedImage: React.FC<AuthenticatedImageProps> = ({ src, alt
       } catch {
         if (!cancelled) {
           setResolvedSrc('');
+          setHasError(true);
         }
       }
     };
@@ -54,7 +57,7 @@ export const AuthenticatedImage: React.FC<AuthenticatedImageProps> = ({ src, alt
   if (!resolvedSrc) {
     return (
       <div className={`${className || ''} flex items-center justify-center bg-slate-900 text-xs text-slate-400`}>
-        Loading image...
+        {hasError ? 'Image unavailable' : 'Loading image...'}
       </div>
     );
   }

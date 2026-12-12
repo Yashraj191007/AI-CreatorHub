@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { api } from '../services/api';
 import { getApiErrorMessage } from '../utils/apiError';
+import { useNotification } from '../context/NotificationContext';
 import { ContentCategory, Platform, ContentStatus } from '../types';
 import { PromptInjectionWarning } from '../components/PromptInjectionWarning';
 import { AuthenticatedImage } from '../components/AuthenticatedImage';
@@ -22,6 +23,7 @@ export const ContentFormPage: React.FC = () => {
   const { id } = useParams<{ id?: string }>();
   const isEdit = Boolean(id);
   const navigate = useNavigate();
+  const { notifySuccess, notifyError, notifyWarning } = useNotification();
 
   // Form State
   const [title, setTitle] = useState('');
@@ -100,9 +102,12 @@ export const ContentFormPage: React.FC = () => {
       } else {
         await api.post('/content', payload);
       }
+      notifySuccess('Your content was saved successfully.');
       navigate('/content');
     } catch (err: any) {
-      setError(getApiErrorMessage(err, 'Failed to save content post'));
+      const msg = getApiErrorMessage(err, 'We could not save your content. Please try again.');
+      setError(msg);
+      notifyError(msg);
     } finally {
       setSaving(false);
     }
@@ -111,7 +116,7 @@ export const ContentFormPage: React.FC = () => {
   // AI Assistant Action 1: Auto-generate Content Draft
   const handleGenerateAIDraft = async () => {
     if (!title.trim()) {
-      alert('Please enter a post title or topic first so the AI knows what to write!');
+      notifyWarning('Please enter a post title or topic first.');
       return;
     }
     setGeneratingDraft(true);
@@ -124,12 +129,13 @@ export const ContentFormPage: React.FC = () => {
       });
       if (res.data.success) {
         setBody(res.data.draft);
+        notifySuccess('AI draft generated.');
         if (res.data.isSuspicious) {
           setSuspiciousWarning('Prompt injection guard detected potential directive manipulation in topic string.');
         }
       }
     } catch (err: any) {
-      alert(err.response?.data?.error || 'Failed to generate AI draft');
+      notifyError(getApiErrorMessage(err, "We couldn't generate your content. Please try again."));
     } finally {
       setGeneratingDraft(false);
     }
@@ -139,7 +145,7 @@ export const ContentFormPage: React.FC = () => {
   const handleGenerateCaptions = async () => {
     const textToUse = body || title;
     if (!textToUse.trim()) {
-      alert('Please enter a title or post body to generate captions.');
+      notifyWarning('Please enter a title or post body to generate captions.');
       return;
     }
     setGeneratingCaptions(true);
@@ -153,12 +159,13 @@ export const ContentFormPage: React.FC = () => {
       });
       if (res.data.success) {
         setAiCaptions(res.data.captions);
+        notifySuccess('Captions generated.');
         if (res.data.isSuspicious) {
           setSuspiciousWarning('Prompt injection guard flagged suspicious prompt structure.');
         }
       }
     } catch (err: any) {
-      alert(err.response?.data?.error || 'Failed to generate captions');
+      notifyError(getApiErrorMessage(err, "We couldn't generate captions. Please try again."));
     } finally {
       setGeneratingCaptions(false);
     }
@@ -167,7 +174,7 @@ export const ContentFormPage: React.FC = () => {
   // AI Assistant Action 3: Rewrite Content
   const handleRewriteBody = async () => {
     if (!body.trim()) {
-      alert('Please enter body text before requesting an AI rewrite.');
+      notifyWarning('Please enter body text before requesting an AI rewrite.');
       return;
     }
     setRewriting(true);
@@ -180,12 +187,13 @@ export const ContentFormPage: React.FC = () => {
       });
       if (res.data.success) {
         setBody(res.data.rewritten);
+        notifySuccess('Content rewritten.');
         if (res.data.isSuspicious) {
           setSuspiciousWarning('Prompt injection guard detected potential prompt injection pattern.');
         }
       }
     } catch (err: any) {
-      alert(err.response?.data?.error || 'Failed to rewrite content');
+      notifyError(getApiErrorMessage(err, "We couldn't rewrite your content. Please try again."));
     } finally {
       setRewriting(false);
     }
@@ -206,9 +214,15 @@ export const ContentFormPage: React.FC = () => {
       });
       if (res.data.success) {
         setMediaUrl(res.data.media.url);
+        notifySuccess('Image uploaded successfully.');
       }
     } catch (err: any) {
-      alert(err.response?.data?.error || 'Failed to upload media file');
+      notifyError(
+        getApiErrorMessage(
+          err,
+          "We couldn't upload your image. Please try again."
+        )
+      );
     } finally {
       setUploadingImage(false);
     }
@@ -366,7 +380,7 @@ export const ContentFormPage: React.FC = () => {
                       type="button"
                       onClick={() => {
                         navigator.clipboard.writeText(cap);
-                        alert('Caption copied to clipboard!');
+                        notifySuccess('Caption copied to clipboard.');
                       }}
                       className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 transition-colors shrink-0"
                       title="Copy Caption"

@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { useNotification } from '../context/NotificationContext';
 import { api } from '../services/api';
 import { getApiErrorMessage } from '../utils/apiError';
 import {
@@ -17,6 +18,7 @@ import {
 
 export const ProfilePage: React.FC = () => {
   const { user, updateUserData } = useAuth();
+  const { notifySuccess } = useNotification();
 
   // Profile Form States
   const [name, setName] = useState(user?.name || '');
@@ -73,6 +75,7 @@ export const ProfilePage: React.FC = () => {
         isDirtyRef.current = false;
         updateUserData(res.data.user);
         setProfileSuccess('Profile details updated successfully!');
+        notifySuccess('Profile details updated successfully.');
       }
     } catch (err: any) {
       setError(getApiErrorMessage(err, 'Failed to update profile'));
@@ -95,6 +98,7 @@ export const ProfilePage: React.FC = () => {
 
       if (res.data.success) {
         setPasswordSuccess('Password changed successfully!');
+        notifySuccess('Password changed successfully.');
         setCurrentPassword('');
         setNewPassword('');
       }
