@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../services/api';
+import { getApiErrorMessage } from '../utils/apiError';
+import { useNotification } from '../context/NotificationContext';
 import { PlatformStats, User as UserType, ContentItem } from '../types';
 import {
   ShieldAlert,
@@ -8,24 +10,23 @@ import {
   Bot,
   AlertTriangle,
   Trash2,
-  CheckCircle2,
-  XCircle,
   RefreshCw,
   Search,
-  Shield,
-  Layers,
 } from 'lucide-react';
 
 export const AdminPage: React.FC = () => {
+  const { notifySuccess, notifyError } = useNotification();
   const [stats, setStats] = useState<PlatformStats | null>(null);
   const [users, setUsers] = useState<UserType[]>([]);
   const [contents, setContents] = useState<ContentItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'users' | 'content' | 'security'>('users');
   const [searchUser, setSearchUser] = useState('');
 
   const fetchAdminData = async () => {
     setLoading(true);
+    setError(null);
     try {
       const [statsRes, usersRes, contentRes] = await Promise.all([
         api.get('/admin/stats'),
@@ -37,7 +38,7 @@ export const AdminPage: React.FC = () => {
       if (usersRes.data.success) setUsers(usersRes.data.users);
       if (contentRes.data.success) setContents(contentRes.data.contents);
     } catch (err) {
-      console.error('Failed to load admin console data:', err);
+      setError(getApiErrorMessage(err, 'Unable to load admin console data. Please try again.'));
     } finally {
       setLoading(false);
     }
@@ -57,9 +58,10 @@ export const AdminPage: React.FC = () => {
         setUsers((prev) =>
           prev.map((u) => (u._id === userId || u.id === userId ? { ...u, status: newStatus as any } : u))
         );
+        notifySuccess(`User status updated to ${newStatus}.`);
       }
     } catch (err: any) {
-      alert(err.response?.data?.error || 'Failed to update user status');
+      notifyError(getApiErrorMessage(err, 'Unable to update user status. Please try again.'));
     }
   };
 
@@ -70,9 +72,10 @@ export const AdminPage: React.FC = () => {
       const res = await api.delete(`/admin/content/${id}`);
       if (res.data.success) {
         setContents((prev) => prev.filter((c) => c._id !== id));
+        notifySuccess('Content deleted.');
       }
     } catch (err: any) {
-      alert(err.response?.data?.error || 'Failed to delete content');
+      notifyError(getApiErrorMessage(err, 'Unable to delete content. Please try again.'));
     }
   };
 
@@ -103,6 +106,19 @@ export const AdminPage: React.FC = () => {
           <RefreshCw className="w-3.5 h-3.5" /> Refresh Admin Data
         </button>
       </div>
+
+      {error && (
+        <div className="p-4 rounded-xl bg-red-500/10 border border-red-500/30 text-red-300 text-xs flex items-center justify-between gap-4">
+          <span>{error}</span>
+          <button
+            type="button"
+            onClick={fetchAdminData}
+            className="px-3 py-1.5 rounded-lg bg-red-500/20 hover:bg-red-500/30 text-red-200 font-semibold transition-colors shrink-0"
+          >
+            Retry
+          </button>
+        </div>
+      )}
 
       {/* Admin Platform Metrics */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">

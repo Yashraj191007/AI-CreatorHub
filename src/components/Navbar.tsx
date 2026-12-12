@@ -1,7 +1,7 @@
 import React from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { Sparkles, LogOut, User as UserIcon, Shield, Menu, X } from 'lucide-react';
+import { Sparkles, LogOut, Shield, Menu, X } from 'lucide-react';
 
 interface NavbarProps {
   onToggleSidebar?: () => void;

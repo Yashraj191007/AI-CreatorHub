@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import { MongoMemoryServer } from 'mongodb-memory-server';
+import { reconcileUserIndexes } from '../models/User.js';
 
 let mongoMemoryServer: MongoMemoryServer | null = null;
 
@@ -32,6 +33,7 @@ export async function connectDB(): Promise<void> {
     console.log('Connecting to configured production MongoDB URI...');
     try {
       await mongoose.connect(uri);
+      await reconcileUserIndexes();
       console.log('Connected to MongoDB successfully.');
       return;
     } catch (err) {
@@ -47,6 +49,7 @@ export async function connectDB(): Promise<void> {
       try {
         console.log('Connecting to configured MongoDB URI...');
         await mongoose.connect(uri, { serverSelectionTimeoutMS: 5000 });
+        await reconcileUserIndexes();
         console.log('Connected to MongoDB successfully.');
         return;
       } catch (err) {
@@ -58,6 +61,7 @@ export async function connectDB(): Promise<void> {
     try {
       if (uri) {
         await mongoose.connect(uri, { serverSelectionTimeoutMS: 2000 });
+        await reconcileUserIndexes();
         console.log('Connected to local MongoDB instance.');
         return;
       }
@@ -73,6 +77,7 @@ export async function connectDB(): Promise<void> {
     });
     const memoryUri = mongoMemoryServer.getUri();
     await mongoose.connect(memoryUri);
+    await reconcileUserIndexes();
     console.log(`Connected to embedded MongoDB at ${memoryUri}`);
   } catch (error) {
     console.error('Database connection error in development/test fallback:', error);

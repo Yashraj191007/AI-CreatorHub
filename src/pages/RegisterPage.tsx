@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../services/api';
+import { getGoogleAuthStartUrl } from '../utils/oauthClient';
+import { getApiErrorMessage } from '../utils/apiError';
 import { Sparkles, Mail, Lock, User as UserIcon, ArrowRight, AlertCircle } from 'lucide-react';
 
 export const RegisterPage: React.FC = () => {
@@ -16,7 +18,7 @@ export const RegisterPage: React.FC = () => {
 
   const handleGoogleLogin = () => {
     setError(null);
-    window.location.href = '/api/auth/google';
+    window.location.href = getGoogleAuthStartUrl();
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -31,7 +33,7 @@ export const RegisterPage: React.FC = () => {
         navigate('/dashboard');
       }
     } catch (err: any) {
-      setError(err.response?.data?.error || 'Registration failed. Check inputs.');
+      setError(getApiErrorMessage(err, 'Unable to create your account right now. Please try again.'));
     } finally {
       setLoading(false);
     }

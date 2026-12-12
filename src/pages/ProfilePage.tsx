@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { useNotification } from '../context/NotificationContext';
 import { api } from '../services/api';
+import { getApiErrorMessage } from '../utils/apiError';
 import {
   User as UserIcon,
-  Mail,
   Lock,
   Save,
   CheckCircle2,
@@ -17,6 +18,7 @@ import {
 
 export const ProfilePage: React.FC = () => {
   const { user, updateUserData } = useAuth();
+  const { notifySuccess } = useNotification();
 
   // Profile Form States
   const [name, setName] = useState(user?.name || '');
@@ -26,6 +28,18 @@ export const ProfilePage: React.FC = () => {
   const [instagram, setInstagram] = useState(user?.socialHandles?.instagram || '');
   const [youtube, setYoutube] = useState(user?.socialHandles?.youtube || '');
   const [linkedin, setLinkedin] = useState(user?.socialHandles?.linkedin || '');
+  const isDirtyRef = useRef(false);
+
+  useEffect(() => {
+    if (!user || isDirtyRef.current) return;
+    setName(user.name || '');
+    setBio(user.bio || '');
+    setAvatar(user.avatar || '');
+    setTwitter(user.socialHandles?.twitter || '');
+    setInstagram(user.socialHandles?.instagram || '');
+    setYoutube(user.socialHandles?.youtube || '');
+    setLinkedin(user.socialHandles?.linkedin || '');
+  }, [user]);
 
   // Password Form States
   const [currentPassword, setCurrentPassword] = useState('');
@@ -58,11 +72,13 @@ export const ProfilePage: React.FC = () => {
       });
 
       if (res.data.success) {
+        isDirtyRef.current = false;
         updateUserData(res.data.user);
         setProfileSuccess('Profile details updated successfully!');
+        notifySuccess('Profile details updated successfully.');
       }
     } catch (err: any) {
-      setError(err.response?.data?.error || 'Failed to update profile');
+      setError(getApiErrorMessage(err, 'Failed to update profile'));
     } finally {
       setProfileSaving(false);
     }
@@ -82,11 +98,12 @@ export const ProfilePage: React.FC = () => {
 
       if (res.data.success) {
         setPasswordSuccess('Password changed successfully!');
+        notifySuccess('Password changed successfully.');
         setCurrentPassword('');
         setNewPassword('');
       }
     } catch (err: any) {
-      setError(err.response?.data?.error || 'Failed to change password');
+      setError(getApiErrorMessage(err, 'Failed to change password'));
     } finally {
       setPasswordSaving(false);
     }
@@ -129,7 +146,10 @@ export const ProfilePage: React.FC = () => {
                 type="text"
                 required
                 value={name}
-                onChange={(e) => setName(e.target.value)}
+                onChange={(e) => {
+                  isDirtyRef.current = true;
+                  setName(e.target.value);
+                }}
                 className="w-full px-4 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 focus:outline-none focus:border-indigo-500"
               />
             </div>
@@ -150,7 +170,10 @@ export const ProfilePage: React.FC = () => {
             <textarea
               rows={3}
               value={bio}
-              onChange={(e) => setBio(e.target.value)}
+              onChange={(e) => {
+                isDirtyRef.current = true;
+                setBio(e.target.value);
+              }}
               placeholder="Tell your audience about your content focus..."
               className="w-full px-4 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-indigo-500"
             />
@@ -161,7 +184,10 @@ export const ProfilePage: React.FC = () => {
             <input
               type="text"
               value={avatar}
-              onChange={(e) => setAvatar(e.target.value)}
+              onChange={(e) => {
+                isDirtyRef.current = true;
+                setAvatar(e.target.value);
+              }}
               placeholder="https://..."
               className="w-full px-4 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-indigo-500"
             />
@@ -178,7 +204,10 @@ export const ProfilePage: React.FC = () => {
                 <input
                   type="text"
                   value={twitter}
-                  onChange={(e) => setTwitter(e.target.value)}
+                  onChange={(e) => {
+                    isDirtyRef.current = true;
+                    setTwitter(e.target.value);
+                  }}
                   placeholder="@username"
                   className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 focus:outline-none focus:border-indigo-500"
                 />
@@ -191,7 +220,10 @@ export const ProfilePage: React.FC = () => {
                 <input
                   type="text"
                   value={instagram}
-                  onChange={(e) => setInstagram(e.target.value)}
+                  onChange={(e) => {
+                    isDirtyRef.current = true;
+                    setInstagram(e.target.value);
+                  }}
                   placeholder="@username"
                   className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 focus:outline-none focus:border-indigo-500"
                 />
@@ -204,7 +236,10 @@ export const ProfilePage: React.FC = () => {
                 <input
                   type="text"
                   value={youtube}
-                  onChange={(e) => setYoutube(e.target.value)}
+                  onChange={(e) => {
+                    isDirtyRef.current = true;
+                    setYoutube(e.target.value);
+                  }}
                   placeholder="Channel handle"
                   className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 focus:outline-none focus:border-indigo-500"
                 />
@@ -217,7 +252,10 @@ export const ProfilePage: React.FC = () => {
                 <input
                   type="text"
                   value={linkedin}
-                  onChange={(e) => setLinkedin(e.target.value)}
+                  onChange={(e) => {
+                    isDirtyRef.current = true;
+                    setLinkedin(e.target.value);
+                  }}
                   placeholder="profile-slug"
                   className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 focus:outline-none focus:border-indigo-500"
                 />
@@ -250,39 +288,51 @@ export const ProfilePage: React.FC = () => {
           )}
         </div>
 
-        <form onSubmit={handlePasswordSubmit} className="space-y-4 max-w-md">
-          <div>
-            <label className="block text-xs font-semibold text-slate-300 mb-1.5">Current Password</label>
-            <input
-              type="password"
-              required
-              value={currentPassword}
-              onChange={(e) => setCurrentPassword(e.target.value)}
-              className="w-full px-4 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 focus:outline-none focus:border-indigo-500"
-            />
+        {user?.authProvider && user.authProvider !== 'local' ? (
+          <div className="p-4 rounded-xl bg-slate-950/70 border border-slate-800 text-xs text-slate-300 space-y-1">
+            <p className="font-semibold text-white">
+              Signed in via {user.authProvider === 'google' ? 'Google OAuth' : user.authProvider}
+            </p>
+            <p className="text-slate-400">
+              Password changes are unavailable for accounts authenticated through an external OAuth provider.
+              Manage your password directly through your {user.authProvider === 'google' ? 'Google' : user.authProvider} account.
+            </p>
           </div>
+        ) : (
+          <form onSubmit={handlePasswordSubmit} className="space-y-4 max-w-md">
+            <div>
+              <label className="block text-xs font-semibold text-slate-300 mb-1.5">Current Password</label>
+              <input
+                type="password"
+                required
+                value={currentPassword}
+                onChange={(e) => setCurrentPassword(e.target.value)}
+                className="w-full px-4 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 focus:outline-none focus:border-indigo-500"
+              />
+            </div>
 
-          <div>
-            <label className="block text-xs font-semibold text-slate-300 mb-1.5">New Password</label>
-            <input
-              type="password"
-              required
-              minLength={6}
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-              className="w-full px-4 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 focus:outline-none focus:border-indigo-500"
-            />
-          </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-300 mb-1.5">New Password</label>
+              <input
+                type="password"
+                required
+                minLength={6}
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                className="w-full px-4 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 focus:outline-none focus:border-indigo-500"
+              />
+            </div>
 
-          <button
-            type="submit"
-            disabled={passwordSaving}
-            className="px-5 py-2.5 rounded-xl font-semibold text-white bg-amber-600 hover:bg-amber-500 shadow-md shadow-amber-600/20 flex items-center gap-2 text-xs transition-all disabled:opacity-50"
-          >
-            <Shield className="w-4 h-4" />
-            {passwordSaving ? 'Updating Password...' : 'Change Password'}
-          </button>
-        </form>
+            <button
+              type="submit"
+              disabled={passwordSaving}
+              className="px-5 py-2.5 rounded-xl font-semibold text-white bg-amber-600 hover:bg-amber-500 shadow-md shadow-amber-600/20 flex items-center gap-2 text-xs transition-all disabled:opacity-50"
+            >
+              <Shield className="w-4 h-4" />
+              {passwordSaving ? 'Updating Password...' : 'Change Password'}
+            </button>
+          </form>
+        )}
       </div>
     </div>
   );

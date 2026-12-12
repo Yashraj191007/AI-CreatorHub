@@ -1,13 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import { api } from '../services/api';
+import { getApiErrorMessage } from '../utils/apiError';
+import { useNotification } from '../context/NotificationContext';
 import { PromptInjectionWarning } from '../components/PromptInjectionWarning';
 import { AIRequestItem } from '../types';
 import {
   Bot,
   Sparkles,
   Send,
-  Wand2,
-  ListFilter,
   FileText,
   Hash,
   RefreshCcw,
@@ -19,13 +19,14 @@ import {
 } from 'lucide-react';
 
 export const AIAssistantPage: React.FC = () => {
+  const { notifySuccess, notifyError } = useNotification();
   const [activeTab, setActiveTab] = useState<'chat' | 'captions' | 'rewrite' | 'summarize' | 'hashtags' | 'history'>('chat');
 
   // Interactive AI Assistant Chat State
   const [chatMessages, setChatMessages] = useState<Array<{ sender: 'user' | 'assistant'; text: string; toolCallsCount?: number; isSuspicious?: boolean }>>([
     {
       sender: 'assistant',
-      text: "Hello! I am your AI CreatorHub Assistant powered by Gemini 2.5 Flash. I can query your real post database using function calling! Try asking me:\n• 'How many published vs draft posts do I have?'\n• 'Search my posts about AI'\n• 'What is my top content category?'",
+      text: "Hello! I am your AI CreatorHub Assistant powered by Gemini 3.6 Flash. I can query your real post database using function calling! Try asking me:\n• 'How many published vs draft posts do I have?'\n• 'Search my posts about AI'\n• 'What is my top content category?'",
     },
   ]);
   const [chatInput, setChatInput] = useState('');
@@ -60,18 +61,20 @@ export const AIAssistantPage: React.FC = () => {
   // 5. History / Audit Log
   const [aiHistory, setAiHistory] = useState<AIRequestItem[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState<string | null>(null);
 
   const [activeSuspicious, setActiveSuspicious] = useState<string | null>(null);
 
   const fetchHistory = async () => {
     setHistoryLoading(true);
+    setHistoryError(null);
     try {
       const res = await api.get('/ai/history');
       if (res.data.success) {
         setAiHistory(res.data.history);
       }
     } catch (err) {
-      console.error('Failed to load AI history:', err);
+      setHistoryError(getApiErrorMessage(err, 'Unable to load AI history right now. Please try again.'));
     } finally {
       setHistoryLoading(false);
     }
@@ -115,7 +118,7 @@ export const AIAssistantPage: React.FC = () => {
         ...prev,
         {
           sender: 'assistant',
-          text: err.response?.data?.error || 'Failed to communicate with AI Assistant.',
+          text: getApiErrorMessage(err, 'Unable to reach the AI Assistant right now. Please try again.'),
         },
       ]);
     } finally {
@@ -138,12 +141,13 @@ export const AIAssistantPage: React.FC = () => {
       });
       if (res.data.success) {
         setCaptionResults(res.data.captions);
+        notifySuccess('Captions generated.');
         if (res.data.isSuspicious) {
           setActiveSuspicious('Prompt injection guard flagged suspicious prompt.');
         }
       }
     } catch (err: any) {
-      alert(err.response?.data?.error || 'Failed to generate captions');
+      notifyError(getApiErrorMessage(err, "We couldn't generate captions. Please try again."));
     } finally {
       setCaptionLoading(false);
     }
@@ -161,12 +165,13 @@ export const AIAssistantPage: React.FC = () => {
       });
       if (res.data.success) {
         setRewriteResult(res.data.rewritten);
+        notifySuccess('Content rewritten.');
         if (res.data.isSuspicious) {
           setActiveSuspicious('Prompt injection guard flagged suspicious prompt.');
         }
       }
     } catch (err: any) {
-      alert(err.response?.data?.error || 'Failed to rewrite content');
+      notifyError(getApiErrorMessage(err, "We couldn't rewrite your content. Please try again."));
     } finally {
       setRewriteLoading(false);
     }
@@ -184,12 +189,13 @@ export const AIAssistantPage: React.FC = () => {
       });
       if (res.data.success) {
         setSummarizeResult(res.data.summary);
+        notifySuccess('Summary generated.');
         if (res.data.isSuspicious) {
           setActiveSuspicious('Prompt injection guard flagged suspicious prompt.');
         }
       }
     } catch (err: any) {
-      alert(err.response?.data?.error || 'Failed to summarize content');
+      notifyError(getApiErrorMessage(err, "We couldn't summarize your content. Please try again."));
     } finally {
       setSummarizeLoading(false);
     }
@@ -208,12 +214,13 @@ export const AIAssistantPage: React.FC = () => {
       });
       if (res.data.success) {
         setHashtagResults(res.data.hashtags);
+        notifySuccess('Hashtags generated.');
         if (res.data.isSuspicious) {
           setActiveSuspicious('Prompt injection guard flagged suspicious prompt.');
         }
       }
     } catch (err: any) {
-      alert(err.response?.data?.error || 'Failed to generate hashtags');
+      notifyError(getApiErrorMessage(err, "We couldn't generate hashtags. Please try again."));
     } finally {
       setHashtagLoading(false);
     }
@@ -229,12 +236,24 @@ export const AIAssistantPage: React.FC = () => {
             AI Creator Studio & Assistant
           </h1>
           <p className="text-xs text-slate-400 mt-1">
-            Server-side Gemini 2.5 Flash with Function Calling & Prompt Injection Defense
+            Server-side Gemini 3.6 Flash with Function Calling & Prompt Injection Defense
           </p>
         </div>
       </div>
 
       {activeSuspicious && <PromptInjectionWarning reason={activeSuspicious} />}
+      {activeTab === 'history' && historyError && (
+        <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-red-300 text-xs flex items-center justify-between gap-4">
+          <span>{historyError}</span>
+          <button
+            type="button"
+            onClick={fetchHistory}
+            className="px-3 py-1 rounded-lg bg-red-500/20 hover:bg-red-500/30 text-red-200 font-semibold transition-colors shrink-0"
+          >
+            Retry
+          </button>
+        </div>
+      )}
 
       {/* Tabs */}
       <div className="flex flex-wrap items-center gap-2 border-b border-slate-800 pb-3">
@@ -443,7 +462,7 @@ export const AIAssistantPage: React.FC = () => {
                   <button
                     onClick={() => {
                       navigator.clipboard.writeText(cap);
-                      alert('Copied to clipboard!');
+                      notifySuccess('Copied to clipboard.');
                     }}
                     className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 transition-colors shrink-0"
                   >
@@ -505,7 +524,7 @@ export const AIAssistantPage: React.FC = () => {
                 <button
                   onClick={() => {
                     navigator.clipboard.writeText(rewriteResult);
-                    alert('Copied to clipboard!');
+                    notifySuccess('Copied to clipboard.');
                   }}
                   className="text-xs text-slate-400 hover:text-white flex items-center gap-1"
                 >
@@ -564,7 +583,7 @@ export const AIAssistantPage: React.FC = () => {
                 <button
                   onClick={() => {
                     navigator.clipboard.writeText(summarizeResult);
-                    alert('Copied to clipboard!');
+                    notifySuccess('Copied to clipboard.');
                   }}
                   className="text-xs text-slate-400 hover:text-white flex items-center gap-1"
                 >
@@ -623,7 +642,7 @@ export const AIAssistantPage: React.FC = () => {
                 <button
                   onClick={() => {
                     navigator.clipboard.writeText(hashtagResults.join(' '));
-                    alert('All hashtags copied to clipboard!');
+                    notifySuccess('All hashtags copied to clipboard.');
                   }}
                   className="text-xs text-indigo-400 hover:text-indigo-300 font-semibold flex items-center gap-1"
                 >

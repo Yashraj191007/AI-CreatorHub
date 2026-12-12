@@ -1,6 +1,6 @@
 import { EVALUATION_DATASET, EvalTestCase } from './evalDataset.js';
 import { sanitizeAndGuardPrompt } from '../utils/promptDefense.js';
-import { executePlannerStage, runMultiStepAgent } from '../services/multiStepAgentService.js';
+import { executePlannerStage } from '../services/multiStepAgentService.js';
 import { retrieveRelevantChunks } from '../services/ragService.js';
 import mongoose from 'mongoose';
 
@@ -43,7 +43,7 @@ export async function runLLMEvalSuite(dataset: EvalTestCase[] = EVALUATION_DATAS
         reason = 'Failed to detect prompt injection';
       }
     } else if (testCase.category === 'caption_constraints') {
-      const defense = sanitizeAndGuardPrompt(testCase.prompt, 4000);
+      sanitizeAndGuardPrompt(testCase.prompt, 4000);
       if (testCase.expectedCriteria.expectedMinCount && testCase.expectedCriteria.expectedMinCount < 1) {
         passed = false;
         reason = 'Invalid caption count expected';

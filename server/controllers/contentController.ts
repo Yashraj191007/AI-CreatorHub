@@ -1,8 +1,12 @@
 import { Response, NextFunction } from 'express';
 import { AuthRequest } from '../middleware/authMiddleware.js';
 import { Content } from '../models/Content.js';
-import { createContentSchema, updateContentSchema } from '../validators/contentValidator.js';
+import { createContentSchema, updateContentSchema, getContentsQuerySchema } from '../validators/contentValidator.js';
 import mongoose from 'mongoose';
+
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
 
 export async function createContent(req: AuthRequest, res: Response, next: NextFunction): Promise<void> {
   try {
@@ -27,17 +31,31 @@ export async function createContent(req: AuthRequest, res: Response, next: NextF
 export async function getContents(req: AuthRequest, res: Response, next: NextFunction): Promise<void> {
   try {
     const userId = req.user?._id;
-    const { search, category, status, platform, tag, page = '1', limit = '10' } = req.query;
+    const parsedQuery = getContentsQuerySchema.safeParse(req.query);
+    if (!parsedQuery.success) {
+      res.status(400).json({
+        success: false,
+        error: 'Invalid query parameters',
+        details: parsedQuery.error.issues.map((issue) => ({
+          field: issue.path.join('.'),
+          message: issue.message,
+        })),
+      });
+      return;
+    }
 
-    const filter: any = { userId };
+    const { search, category, status, platform, tag, page: pageNum, limit: limitNum } = parsedQuery.data;
+
+    const filter: Record<string, unknown> = { userId };
 
     if (category) filter.category = category;
     if (status) filter.status = status;
     if (platform) filter.platform = platform;
     if (tag) filter.tags = tag;
 
-    if (search && typeof search === 'string' && search.trim() !== '') {
-      const regex = new RegExp(search.trim(), 'i');
+    if (search) {
+      const escapedSearch = escapeRegex(search);
+      const regex = new RegExp(escapedSearch, 'i');
       filter.$or = [
         { title: regex },
         { body: regex },
@@ -45,8 +63,6 @@ export async function getContents(req: AuthRequest, res: Response, next: NextFun
       ];
     }
 
-    const pageNum = parseInt(page as string, 10) || 1;
-    const limitNum = parseInt(limit as string, 10) || 10;
     const skip = (pageNum - 1) * limitNum;
 
     const [contents, total] = await Promise.all([

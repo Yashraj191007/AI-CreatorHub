@@ -660,5 +660,110 @@ describe('OAuth 2.0 Social Authentication Tests', () => {
       expect(res.body.success).toBe(false);
       expect(res.body.error).toContain('registered using google OAuth');
     });
+
+    it('should reject browser OAuth callback missing the CSRF state cookie', async () => {
+      const { stateToken } = generateOAuthState('google', '/dashboard');
+
+      const res = await request(app)
+        .get(`/api/auth/google/callback?code=browser_code_no_cookie&state=${stateToken}`)
+        .set('Accept', 'text/html');
+
+      expect(res.status).toBe(302);
+      expect(res.headers.location).toContain('/login?error=');
+      expect(decodeURIComponent(res.headers.location)).toContain('missing OAuth state cookie');
+    });
+
+    it('should also reject API-mode OAuth callback (format=json) when CSRF state cookie is missing', async () => {
+      const { stateToken } = generateOAuthState('google', '/dashboard');
+
+      const res = await request(app)
+        .get(`/api/auth/google/callback?code=api_code_no_cookie&state=${stateToken}&format=json`);
+
+      expect(res.status).toBe(400);
+      expect(res.body.success).toBe(false);
+      expect(res.body.error).toContain('missing OAuth state cookie');
+    });
+
+    it('should complete full mocked browser OAuth callback -> exchange-code -> /api/auth/me round-trip', async () => {
+      process.env.GOOGLE_CLIENT_ID = 'mock-google-client-id';
+      process.env.GOOGLE_CLIENT_SECRET = 'mock-google-client-secret';
+
+      const { stateToken, nonce } = generateOAuthState('google', '/dashboard');
+
+      vi.spyOn(axios, 'post').mockResolvedValueOnce({
+        data: { access_token: 'mock_roundtrip_access_token' },
+      });
+      vi.spyOn(axios, 'get').mockResolvedValueOnce({
+        data: {
+          sub: 'google_roundtrip_sub_999',
+          email: 'roundtrip_oauth@example.com',
+          email_verified: true,
+          name: 'Roundtrip User',
+        },
+      });
+
+      const callbackRes = await request(app)
+        .get(`/api/auth/google/callback?code=roundtrip_code&state=${stateToken}`)
+        .set('Accept', 'text/html')
+        .set('Cookie', [`oauth_state_google=${nonce}`]);
+
+      expect(callbackRes.status).toBe(302);
+      const locationUrl = new URL(callbackRes.headers.location, 'http://localhost:5000');
+      const exchangeCode = locationUrl.searchParams.get('oauth_code');
+      expect(exchangeCode).toBeTruthy();
+
+      const exchangeRes = await request(app)
+        .post('/api/auth/oauth/exchange-code')
+        .send({ code: exchangeCode });
+
+      expect(exchangeRes.status).toBe(200);
+      expect(exchangeRes.body.success).toBe(true);
+      expect(exchangeRes.body.token).toBeTruthy();
+      expect(exchangeRes.body.user.email).toBe('roundtrip_oauth@example.com');
+
+      const meRes = await request(app)
+        .get('/api/auth/me')
+        .set('Authorization', `Bearer ${exchangeRes.body.token}`);
+
+      expect(meRes.status).toBe(200);
+      expect(meRes.body.success).toBe(true);
+      expect(meRes.body.user.email).toBe('roundtrip_oauth@example.com');
+    });
+
+    it('should sanitize raw MongoDB E11000 and internal DB errors in OAuth callback without leaking details', async () => {
+      const { stateToken, nonce } = generateOAuthState('google', '/dashboard');
+
+      vi.spyOn(axios, 'post').mockResolvedValueOnce({
+        data: { access_token: 'mock_access_token' },
+      });
+      vi.spyOn(axios, 'get').mockResolvedValueOnce({
+        data: {
+          sub: 'google_dup_leak_test',
+          email: 'dupleak@example.com',
+          email_verified: true,
+          name: 'Dup Leak User',
+        },
+      });
+
+      const rawMongoErr: any = new Error(
+        'E11000 duplicate key error collection: test.users index: username_1 dup key: { username: null }'
+      );
+      rawMongoErr.code = 11000;
+      vi.spyOn(User, 'create').mockRejectedValueOnce(rawMongoErr);
+
+      const browserRes = await request(app)
+        .get(`/api/auth/google/callback?code=dup_code&state=${stateToken}`)
+        .set('Accept', 'text/html')
+        .set('Cookie', [`oauth_state_google=${nonce}`]);
+
+      expect(browserRes.status).toBe(302);
+      expect(browserRes.headers.location).toContain('/login?error=');
+      expect(browserRes.headers.location).not.toContain('E11000');
+      expect(browserRes.headers.location).not.toContain('username_1');
+      expect(browserRes.headers.location).not.toContain('test.users');
+      expect(decodeURIComponent(browserRes.headers.location)).toContain(
+        'An account with these details already exists.'
+      );
+    });
   });
 });

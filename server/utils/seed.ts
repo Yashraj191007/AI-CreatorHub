@@ -68,7 +68,7 @@ export async function seedInitialData(): Promise<void> {
     console.log('Seeding initial default demo accounts and creator content...');
 
     // Create Admin User
-    const adminUser = await User.create({
+    await User.create({
       name: 'Platform Admin',
       email: 'admin@aicreatorhub.com',
       password: 'adminpassword123',

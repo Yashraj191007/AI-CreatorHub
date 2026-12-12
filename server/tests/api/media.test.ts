@@ -147,4 +147,127 @@ describe('Media File Upload API Endpoints', () => {
       fs.unlinkSync(savedPath);
     }
   });
+
+  it('should deny unauthenticated access to uploaded media files (401)', async () => {
+    const validPngBuffer = Buffer.from([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+    ]);
+    const uploadRes = await request(app)
+      .post('/api/media/upload')
+      .set('Authorization', `Bearer ${authToken}`)
+      .attach('file', validPngBuffer, { filename: 'private.png', contentType: 'image/png' });
+
+    const filename = uploadRes.body.media.filename;
+    const savedPath = path.join(process.cwd(), 'uploads', filename);
+
+    try {
+      const unauthUploads = await request(app).get(`/uploads/${filename}`);
+      expect(unauthUploads.status).toBe(401);
+
+      const unauthApi = await request(app).get(`/api/media/file/${filename}`);
+      expect(unauthApi.status).toBe(401);
+    } finally {
+      if (fs.existsSync(savedPath)) fs.unlinkSync(savedPath);
+    }
+  });
+
+  it('should allow owner to retrieve their media and block another user (403)', async () => {
+    const validPngBuffer = Buffer.from([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+    ]);
+    const uploadRes = await request(app)
+      .post('/api/media/upload')
+      .set('Authorization', `Bearer ${authToken}`)
+      .attach('file', validPngBuffer, { filename: 'owner_only.png', contentType: 'image/png' });
+
+    const filename = uploadRes.body.media.filename;
+    const savedPath = path.join(process.cwd(), 'uploads', filename);
+
+    const otherUserRes = await request(app).post('/api/auth/register').send({
+      name: 'Other User',
+      email: 'other_media@example.com',
+      password: 'password123',
+    });
+    const otherToken = otherUserRes.body.token;
+
+    try {
+      const ownerRes = await request(app)
+        .get(`/uploads/${filename}`)
+        .set('Authorization', `Bearer ${authToken}`);
+      expect(ownerRes.status).toBe(200);
+      expect(ownerRes.headers['x-content-type-options']).toBe('nosniff');
+
+      const ownerApiRes = await request(app)
+        .get(`/api/media/file/${filename}`)
+        .set('Authorization', `Bearer ${authToken}`);
+      expect(ownerApiRes.status).toBe(200);
+
+      const otherUploadsRes = await request(app)
+        .get(`/uploads/${filename}`)
+        .set('Authorization', `Bearer ${otherToken}`);
+      expect(otherUploadsRes.status).toBe(403);
+
+      const otherApiRes = await request(app)
+        .get(`/api/media/file/${filename}`)
+        .set('Authorization', `Bearer ${otherToken}`);
+      expect(otherApiRes.status).toBe(403);
+    } finally {
+      if (fs.existsSync(savedPath)) fs.unlinkSync(savedPath);
+    }
+  });
+
+  it('should return 404 for missing files and reject path traversal attempts', async () => {
+    const missingRes = await request(app)
+      .get('/api/media/file/nonexistent-123456.png')
+      .set('Authorization', `Bearer ${authToken}`);
+    expect(missingRes.status).toBe(404);
+
+    const traversalApi = await request(app)
+      .get('/api/media/file/..%2Fpackage.json')
+      .set('Authorization', `Bearer ${authToken}`);
+    expect(traversalApi.status).toBe(400);
+
+    const traversalUploads = await request(app)
+      .get('/uploads/..%2F..%2F.env')
+      .set('Authorization', `Bearer ${authToken}`);
+    expect(traversalUploads.status).toBe(400);
+
+    const nestedUploads = await request(app)
+      .get('/uploads/nested/secret.png')
+      .set('Authorization', `Bearer ${authToken}`);
+    expect(nestedUploads.status).toBe(404);
+  });
+
+  it('should apply rate limiting headers to /uploads/:filename without breaking authenticated access', async () => {
+    const validPngBuffer = Buffer.from([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+    ]);
+    const uploadRes = await request(app)
+      .post('/api/media/upload')
+      .set('Authorization', `Bearer ${authToken}`)
+      .attach('file', validPngBuffer, { filename: 'rate-limit-check.png', contentType: 'image/png' });
+
+    expect(uploadRes.status).toBe(201);
+    const filename = uploadRes.body.media.filename as string;
+    const savedPath = path.join(process.cwd(), 'uploads', filename);
+
+    try {
+      const res1 = await request(app)
+        .get(`/uploads/${filename}`)
+        .set('Authorization', `Bearer ${authToken}`);
+      expect(res1.status).toBe(200);
+      expect(res1.headers['ratelimit-limit']).toBe('150');
+
+      const remaining1 = Number(res1.headers['ratelimit-remaining']);
+      expect(Number.isFinite(remaining1)).toBe(true);
+
+      const res2 = await request(app)
+        .get(`/uploads/${filename}`)
+        .set('Authorization', `Bearer ${authToken}`);
+      expect(res2.status).toBe(200);
+      expect(Number(res2.headers['ratelimit-remaining'])).toBe(remaining1 - 1);
+    } finally {
+      if (fs.existsSync(savedPath)) fs.unlinkSync(savedPath);
+    }
+  });
 });

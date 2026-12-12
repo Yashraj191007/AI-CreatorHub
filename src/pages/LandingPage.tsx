@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { Sparkles, Shield, Cpu, Layers, ArrowRight, CheckCircle2, Zap, Database } from 'lucide-react';
+import { Sparkles, Shield, Cpu, ArrowRight, CheckCircle2, Zap, Database } from 'lucide-react';
 
 export const LandingPage: React.FC = () => {
   return (
@@ -34,7 +34,7 @@ export const LandingPage: React.FC = () => {
         <div className="max-w-5xl mx-auto text-center relative z-10 space-y-6">
           <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-indigo-500/10 border border-indigo-500/20 text-indigo-300 text-xs font-semibold tracking-wide">
             <Zap className="w-3.5 h-3.5 text-indigo-400" />
-            Powered by Google Gemini 2.5 Flash & Full-Stack Node/Express
+            Powered by Google Gemini 3.6 Flash & Full-Stack Node/Express
           </div>
 
           <h1 className="text-4xl sm:text-6xl font-extrabold tracking-tight text-white leading-[1.15]">

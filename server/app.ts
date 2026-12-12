@@ -4,6 +4,8 @@ import cors from 'cors';
 import helmet from 'helmet';
 import { errorHandler } from './middleware/errorHandler.js';
 import { apiLimiter } from './middleware/rateLimiter.js';
+import { protect } from './middleware/authMiddleware.js';
+import { getMediaFile } from './controllers/mediaController.js';
 
 import mongoose from 'mongoose';
 import prisma from './config/prisma.js';
@@ -80,6 +82,13 @@ export function getAllowedOrigins(): string[] {
   return Array.from(origins);
 }
 
+export function isOriginAllowed(origin?: string): boolean {
+  if (!origin) return false;
+  const allowed = getAllowedOrigins();
+  const normalizedOrigin = origin.trim().replace(/\/+$/, '').toLowerCase();
+  return allowed.includes(normalizedOrigin);
+}
+
 app.use(
   cors({
     origin: (origin, callback) => {
@@ -88,10 +97,7 @@ app.use(
         return callback(null, false);
       }
 
-      const allowed = getAllowedOrigins();
-      const normalizedOrigin = origin.trim().replace(/\/+$/, '').toLowerCase();
-
-      if (allowed.includes(normalizedOrigin)) {
+      if (isOriginAllowed(origin)) {
         return callback(null, true);
       }
 
@@ -125,9 +131,12 @@ app.use((req, res, next) => {
 // General API Rate Limiter
 app.use('/api', apiLimiter);
 
-// Static uploads serving
-const uploadDir = path.join(process.cwd(), 'uploads');
-app.use('/uploads', express.static(uploadDir));
+// Authenticated, ownership-enforced media retrieval (replaces unauthenticated static /uploads)
+app.use('/uploads', apiLimiter);
+app.get('/uploads/:filename', protect, getMediaFile);
+app.all(['/uploads', '/uploads/*'], (_req, res) => {
+  res.status(404).json({ success: false, error: 'Media file not found' });
+});
 
 // Process Liveness Probe
 app.get('/api/health', (_req, res) => {

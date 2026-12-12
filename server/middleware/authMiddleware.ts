@@ -1,12 +1,11 @@
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 import { User, IUser } from '../models/User.js';
+import { getJwtSecret, isJwtConfigError } from '../utils/jwtConfig.js';
 
 export interface AuthRequest extends Request {
   user?: IUser;
 }
-
-const JWT_SECRET = process.env.JWT_SECRET || 'aicreatorhub_secure_jwt_secret_key_2026_xyz';
 
 export async function protect(req: AuthRequest, res: Response, next: NextFunction): Promise<void> {
   try {
@@ -21,7 +20,7 @@ export async function protect(req: AuthRequest, res: Response, next: NextFunctio
       return;
     }
 
-    const decoded = jwt.verify(token, JWT_SECRET) as { id: string };
+    const decoded = jwt.verify(token, getJwtSecret()) as { id: string };
     const user = await User.findById(decoded.id).select('-password');
 
     if (!user) {
@@ -37,6 +36,10 @@ export async function protect(req: AuthRequest, res: Response, next: NextFunctio
     req.user = user;
     next();
   } catch (error: any) {
+    if (isJwtConfigError(error)) {
+      next(error);
+      return;
+    }
     if (error.name === 'TokenExpiredError') {
       res.status(401).json({ success: false, error: 'Not authorized, token has expired' });
       return;

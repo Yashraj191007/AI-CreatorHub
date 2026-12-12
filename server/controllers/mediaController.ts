@@ -148,3 +148,59 @@ export async function getUserMedia(req: AuthRequest, res: Response, next: NextFu
     next(error);
   }
 }
+
+const SAFE_MEDIA_FILENAME = /^[a-zA-Z0-9_-]+\.(jpg|jpeg|png|webp|gif)$/i;
+
+export async function getMediaFile(req: AuthRequest, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const userId = req.user?._id;
+    if (!userId) {
+      res.status(401).json({ success: false, error: 'Not authorized' });
+      return;
+    }
+
+    const rawFilename = req.params.filename;
+    if (
+      !rawFilename ||
+      typeof rawFilename !== 'string' ||
+      rawFilename.includes('..') ||
+      rawFilename.includes('/') ||
+      rawFilename.includes('\\') ||
+      rawFilename.includes('\0') ||
+      !SAFE_MEDIA_FILENAME.test(rawFilename)
+    ) {
+      res.status(400).json({ success: false, error: 'Invalid media filename' });
+      return;
+    }
+
+    const media = await Media.findOne({ filename: rawFilename });
+    if (!media) {
+      res.status(404).json({ success: false, error: 'Media file not found' });
+      return;
+    }
+
+    if (media.userId.toString() !== userId.toString()) {
+      res.status(403).json({ success: false, error: 'Forbidden: you do not own this media file' });
+      return;
+    }
+
+    const resolvedRoot = path.resolve(uploadDir);
+    const resolvedPath = path.resolve(resolvedRoot, rawFilename);
+    if (!resolvedPath.startsWith(resolvedRoot + path.sep)) {
+      res.status(400).json({ success: false, error: 'Invalid media file path' });
+      return;
+    }
+
+    if (!fs.existsSync(resolvedPath)) {
+      res.status(404).json({ success: false, error: 'Media file not found on storage' });
+      return;
+    }
+
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Type', media.mimeType);
+    res.setHeader('Cache-Control', 'private, max-age=3600');
+    res.sendFile(resolvedPath);
+  } catch (error) {
+    next(error);
+  }
+}

@@ -2,56 +2,85 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../services/api';
 import { ContentItem } from '../types';
+import { getApiErrorMessage } from '../utils/apiError';
+import { computePaginationAfterDelete } from '../utils/contentPagination';
+import { useNotification } from '../context/NotificationContext';
 import {
   FileText,
   PlusCircle,
   Search,
-  Filter,
   Trash2,
   Edit,
-  Sparkles,
   AlertCircle,
-  CheckCircle2,
-  Clock,
   Tag,
 } from 'lucide-react';
 
 export const ContentListPage: React.FC = () => {
+  const { notifySuccess, notifyError } = useNotification();
   const [contents, setContents] = useState<ContentItem[]>([]);
   const [loading, setLoading] = useState(true);
 
   // Search and Filter states
-  const [search, setSearch] = useState('');
+  const [searchInput, setSearchInput] = useState('');
+  const [appliedSearch, setAppliedSearch] = useState('');
   const [category, setCategory] = useState('');
   const [status, setStatus] = useState('');
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  const [totalItems, setTotalItems] = useState(0);
+  const [error, setError] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
-  const fetchContents = async () => {
+  const fetchContents = async (targetPage: number = page, searchTerm: string = appliedSearch) => {
     setLoading(true);
+    setError(null);
     try {
-      const params: any = {};
-      if (search) params.search = search;
+      const params: Record<string, string | number> = {
+        page: targetPage,
+        limit: 10,
+      };
+      if (searchTerm) params.search = searchTerm;
       if (category) params.category = category;
       if (status) params.status = status;
 
       const res = await api.get('/content', { params });
       if (res.data.success) {
         setContents(res.data.contents);
+        if (res.data.pagination) {
+          setTotalPages(Math.max(1, res.data.pagination.totalPages || 1));
+          setTotalItems(res.data.pagination.total || 0);
+        }
       }
     } catch (err) {
-      console.error('Failed to load content list:', err);
+      setError(getApiErrorMessage(err, 'Failed to load content library. Please try again.'));
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    fetchContents();
-  }, [category, status]);
+    fetchContents(page, appliedSearch);
+  }, [category, status, appliedSearch, page]);
+
+  const handleCategoryChange = (value: string) => {
+    setCategory(value);
+    setPage(1);
+  };
+
+  const handleStatusChange = (value: string) => {
+    setStatus(value);
+    setPage(1);
+  };
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    fetchContents();
+    const trimmed = searchInput.trim();
+    if (trimmed === appliedSearch && page === 1) {
+      fetchContents(1, trimmed);
+    } else {
+      setAppliedSearch(trimmed);
+      setPage(1);
+    }
   };
 
   const handleDelete = async (id: string) => {
@@ -61,10 +90,26 @@ export const ContentListPage: React.FC = () => {
     try {
       const res = await api.delete(`/content/${id}`);
       if (res.data.success) {
-        setContents((prev) => prev.filter((item) => item._id !== id));
+        const next = computePaginationAfterDelete({
+          contentsLength: contents.length,
+          page,
+          totalItems,
+          limit: 10,
+        });
+        setTotalItems(next.nextTotalItems);
+        setTotalPages(next.nextTotalPages);
+
+        if (next.nextPage !== page) {
+          setPage(next.nextPage);
+        } else if (next.shouldRefetch) {
+          await fetchContents(page, appliedSearch);
+        } else {
+          setContents((prev) => prev.filter((item) => item._id !== id));
+        }
+        notifySuccess('Content deleted successfully.');
       }
     } catch (err) {
-      alert('Failed to delete content.');
+      notifyError(getApiErrorMessage(err, 'We could not delete your content. Please try again.'));
     } finally {
       setDeletingId(null);
     }
@@ -97,8 +142,8 @@ export const ContentListPage: React.FC = () => {
           <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
           <input
             type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
             placeholder="Search content by title, body, or tags..."
             className="w-full pl-10 pr-4 py-2 bg-slate-950 border border-slate-800 rounded-xl text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-indigo-500 transition-colors"
           />
@@ -107,7 +152,7 @@ export const ContentListPage: React.FC = () => {
         <div className="flex items-center gap-3 w-full md:w-auto">
           <select
             value={category}
-            onChange={(e) => setCategory(e.target.value)}
+            onChange={(e) => handleCategoryChange(e.target.value)}
             className="px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
           >
             <option value="">All Categories</option>
@@ -121,7 +166,7 @@ export const ContentListPage: React.FC = () => {
 
           <select
             value={status}
-            onChange={(e) => setStatus(e.target.value)}
+            onChange={(e) => handleStatusChange(e.target.value)}
             className="px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
           >
             <option value="">All Statuses</option>
@@ -134,6 +179,20 @@ export const ContentListPage: React.FC = () => {
       {/* Content List */}
       {loading ? (
         <div className="p-12 text-center text-slate-400 text-sm">Loading content library...</div>
+      ) : error ? (
+        <div className="p-8 rounded-2xl bg-red-500/10 border border-red-500/30 text-center space-y-3">
+          <div className="flex items-center justify-center gap-2 text-red-400 text-sm font-semibold">
+            <AlertCircle className="w-5 h-5" />
+            <span>{error}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => fetchContents(page)}
+            className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-700 text-xs font-semibold transition-colors"
+          >
+            Retry
+          </button>
+        </div>
       ) : contents.length > 0 ? (
         <div className="grid gap-4">
           {contents.map((item) => (
@@ -192,6 +251,32 @@ export const ContentListPage: React.FC = () => {
               )}
             </div>
           ))}
+
+          {/* Pagination Controls */}
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2">
+            <p className="text-xs text-slate-400">
+              Page <span className="font-semibold text-slate-200">{page}</span> of{' '}
+              <span className="font-semibold text-slate-200">{totalPages}</span> ({totalItems} total)
+            </p>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                disabled={page <= 1 || loading}
+                className="px-3.5 py-1.5 rounded-lg bg-slate-900 border border-slate-800 text-xs font-semibold text-slate-200 hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+              >
+                Previous
+              </button>
+              <button
+                type="button"
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                disabled={page >= totalPages || loading}
+                className="px-3.5 py-1.5 rounded-lg bg-slate-900 border border-slate-800 text-xs font-semibold text-slate-200 hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+              >
+                Next
+              </button>
+            </div>
+          </div>
         </div>
       ) : (
         <div className="p-12 text-center rounded-2xl bg-slate-900 border border-slate-800 space-y-3">

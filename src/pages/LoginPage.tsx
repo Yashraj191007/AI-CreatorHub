@@ -2,11 +2,17 @@ import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../services/api';
+import { getGoogleAuthStartUrl, parseOAuthCallbackParams, sanitizeClientReturnTo } from '../utils/oauthClient';
+import { getApiErrorMessage, sanitizeOAuthErrorParam } from '../utils/apiError';
+import { getInitialLoginCredentials } from '../utils/demoAuth';
 import { Sparkles, Mail, Lock, ArrowRight, AlertCircle, Shield } from 'lucide-react';
 
 export const LoginPage: React.FC = () => {
-  const [email, setEmail] = useState('creator@aicreatorhub.com');
-  const [password, setPassword] = useState('creatorpassword123');
+  const initialDemo = import.meta.env.DEV
+    ? getInitialLoginCredentials(true)
+    : { email: '', password: '' };
+  const [email, setEmail] = useState(initialDemo.email);
+  const [password, setPassword] = useState(initialDemo.password);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -14,13 +20,10 @@ export const LoginPage: React.FC = () => {
   const navigate = useNavigate();
 
   React.useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const oauthCode = params.get('oauth_code');
-    const returnTo = params.get('return_to') || '/dashboard';
-    const oauthError = params.get('error');
+    const { oauthCode, returnTo, oauthError } = parseOAuthCallbackParams(window.location.search);
 
     if (oauthError) {
-      setError(decodeURIComponent(oauthError));
+      setError(sanitizeOAuthErrorParam(oauthError));
       window.history.replaceState({}, document.title, window.location.pathname);
     } else if (oauthCode) {
       // Immediately scrub the exchange code from the browser URL bar and history
@@ -32,22 +35,17 @@ export const LoginPage: React.FC = () => {
         .then((res) => {
           if (res.data.success && res.data.token && res.data.user) {
             login(res.data.token, res.data.user);
-            const safeReturnTo =
-              returnTo.startsWith('/') &&
-              !returnTo.startsWith('//') &&
-              !returnTo.includes(':') &&
-              !returnTo.includes('\\')
-                ? returnTo
-                : '/dashboard';
-            navigate(safeReturnTo, { replace: true });
+            navigate(sanitizeClientReturnTo(returnTo), { replace: true });
           } else {
             setError('OAuth login failed: Invalid token response received.');
           }
         })
         .catch((err: any) => {
           setError(
-            err.response?.data?.error ||
+            getApiErrorMessage(
+              err,
               'OAuth exchange failed. The login code may have expired or already been used. Please try again.'
+            )
           );
         })
         .finally(() => {
@@ -58,7 +56,7 @@ export const LoginPage: React.FC = () => {
 
   const handleGoogleLogin = () => {
     setError(null);
-    window.location.href = '/api/auth/google';
+    window.location.href = getGoogleAuthStartUrl();
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -73,13 +71,14 @@ export const LoginPage: React.FC = () => {
         navigate('/dashboard');
       }
     } catch (err: any) {
-      setError(err.response?.data?.error || 'Invalid credentials or server error.');
+      setError(getApiErrorMessage(err, 'Unable to sign in. Please check your credentials and try again.'));
     } finally {
       setLoading(false);
     }
   };
 
   const handleSetDemo = (type: 'USER' | 'ADMIN') => {
+    if (!import.meta.env.DEV) return;
     if (type === 'USER') {
       setEmail('creator@aicreatorhub.com');
       setPassword('creatorpassword123');
@@ -144,29 +143,31 @@ export const LoginPage: React.FC = () => {
           </span>
         </div>
 
-        {/* Quick Demo Credentials Switcher */}
-        <div className="p-3 rounded-xl bg-slate-800/60 border border-slate-700/60 space-y-2 text-xs">
-          <div className="text-slate-300 font-semibold flex items-center gap-1.5">
-            <Shield className="w-3.5 h-3.5 text-indigo-400" />
-            Quick Demo Accounts (Pre-seeded):
+        {/* Quick Demo Credentials Switcher (Development Only) */}
+        {import.meta.env.DEV && (
+          <div className="p-3 rounded-xl bg-slate-800/60 border border-slate-700/60 space-y-2 text-xs">
+            <div className="text-slate-300 font-semibold flex items-center gap-1.5">
+              <Shield className="w-3.5 h-3.5 text-indigo-400" />
+              Quick Demo Accounts (Development Only):
+            </div>
+            <div className="grid grid-cols-2 gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => handleSetDemo('USER')}
+                className="px-2.5 py-1.5 rounded-lg bg-indigo-600/20 hover:bg-indigo-600/30 text-indigo-300 border border-indigo-500/30 font-medium text-center text-[11px] transition-colors"
+              >
+                Demo Creator User
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSetDemo('ADMIN')}
+                className="px-2.5 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/30 font-medium text-center text-[11px] transition-colors"
+              >
+                Admin Console User
+              </button>
+            </div>
           </div>
-          <div className="grid grid-cols-2 gap-2 pt-1">
-            <button
-              type="button"
-              onClick={() => handleSetDemo('USER')}
-              className="px-2.5 py-1.5 rounded-lg bg-indigo-600/20 hover:bg-indigo-600/30 text-indigo-300 border border-indigo-500/30 font-medium text-center text-[11px] transition-colors"
-            >
-              Demo Creator User
-            </button>
-            <button
-              type="button"
-              onClick={() => handleSetDemo('ADMIN')}
-              className="px-2.5 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/30 font-medium text-center text-[11px] transition-colors"
-            >
-              Admin Console User
-            </button>
-          </div>
-        </div>
+        )}
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
@@ -179,7 +180,7 @@ export const LoginPage: React.FC = () => {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 className="w-full pl-9 pr-4 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-indigo-500 transition-colors"
-                placeholder="creator@aicreatorhub.com"
+                placeholder="you@example.com"
               />
             </div>
           </div>

@@ -17,11 +17,14 @@ AI CreatorHub is a full-stack, AI-powered content management platform designed f
 - **AI Content Generation**: Leverages Google Gemini API for caption generation, content drafting, rewriting, summarization, and hashtag extraction.
 - **Input Sanitization & Prompt Injection Defense**: Features a layered defense strategy. `inputSanitization.ts` middleware recursively scrubs dangerous HTML/scripts from untrusted JSON request bodies before they reach controllers. Separately, `promptDefense.ts` provides AI-specific protection by detecting jailbreak patterns and structurally sandboxing user input within `<user_content>` delimiters.
 - **Prompt Engineering**: Centralized in `server/utils/promptTemplates.ts`. Reusable prompt template functions (e.g., `getPlannerPromptTemplate`) clearly separate intended AI instructions from the defense layer.
-- **Secure Authentication**: End-to-end JWT-based authentication with secure password hashing (bcrypt).
+- **Secure Authentication & OAuth 2.0**: End-to-end JWT authentication with `bcryptjs` password hashing, Google OAuth 2.0 social login (`oauthService.ts`, `oauthController.ts`) with signed `state`, `HttpOnly` CSRF cookie, and single-use Redis/in-memory exchange codes, plus fail-closed `JWT_SECRET` enforcement in production (`server/utils/jwtConfig.ts`).
+- **Dual-Database Architecture**: MongoDB/Mongoose for users, content, media, AI request logs, and RAG embeddings; PostgreSQL/Prisma 7 (`@prisma/adapter-pg`) for relational billing (`Plan`, `PlanFeature`, `Subscription`, `Payment`), including `$transaction` and `$queryRaw` SQL `JOIN` history queries.
+- **Redis Caching & Distributed Locking**: `redis` client supporting `redis://` and TLS `rediss://` (Upstash), caching billing plans, storing OAuth nonces/exchange codes, and coordinating `node-cron` cleanup jobs.
+- **Real-Time WebSockets**: JWT-authenticated Socket.IO notifications (`websocketService.ts`) for AI generation completion events.
 - **Role-Based Access Control (RBAC)**: Distinct permissions for standard users and administrators, including a secure Admin portal.
 - **Content Management**: Create, read, update, and delete (CRUD) operations for creative content with seamless MongoDB integration.
 - **Responsive UI**: A modern, mobile-friendly interface built with React, Tailwind CSS, and Framer Motion.
-- **Comprehensive Testing**: Automated unit and API integration testing suite ensuring platform stability (67 tests across 14 files).
+- **Comprehensive Testing**: Automated unit, API, and LLM evaluation suite (**259 tests across 34 files**) using Vitest, Supertest, and `MongoMemoryServer`.
 
 ---
 
@@ -38,10 +41,13 @@ AI CreatorHub is a full-stack, AI-powered content management platform designed f
 
 **Backend**
 - Node.js
-- Express.js
+- Express.js & TypeScript
 - MongoDB & Mongoose
+- PostgreSQL & Prisma 7 (`@prisma/adapter-pg`)
+- Redis (`redis` v6) & `node-cron`
+- Socket.IO
 - Google Gemini API (`@google/genai`)
-- JWT & bcryptjs
+- JWT, `bcryptjs` & Google OAuth 2.0 (`google-auth-library`)
 - Zod (Input Validation)
 - Helmet & Express Rate Limit (Security)
 
@@ -54,11 +60,17 @@ AI CreatorHub is a full-stack, AI-powered content management platform designed f
 
 ## 📐 Architecture Overview
 
-The application follows a traditional MERN-stack pattern augmented with AI capabilities:
-- **Frontend**: A React SPA (Single Page Application) built with Vite. It handles routing, state management, and user interactions.
-- **Backend**: An Express.js REST API providing secure endpoints for authentication, content management, media uploads, and AI processing.
-- **Database**: MongoDB serves as the primary data store, utilizing Mongoose for schema validation, aggregation, and querying.
-- **AI Layer**: Integrates with the Google Gemini API to process prompts and return generative content, mediated by strict backend prompt-defense sanitization.
+The application uses a full-stack TypeScript architecture with a client-side React SPA and dual databases:
+- **Frontend**: A client-side React 19 SPA built with Vite (not SSR). It handles routing, `localStorage` JWT session state, Socket.IO notifications, and API calls via Axios.
+- **Backend**: An Express.js REST API providing endpoints for authentication/OAuth, content management, media uploads, billing, admin, and AI processing.
+- **Databases & Cache**: MongoDB/Mongoose stores users, content, media metadata, AI request logs, and RAG vectors; PostgreSQL/Prisma stores relational billing models; Redis handles plan caching, OAuth single-use codes/nonces, and distributed cron locks.
+- **AI Layer**: Integrates with the Google Gemini API (default `gemini-3.6-flash` configurable via `GEMINI_MODEL`, and `text-embedding-004` via `GEMINI_EMBEDDING_MODEL`) mediated by prompt-defense sanitization (`promptDefense.ts`).
+
+### Known Limitations
+- **Client-Side Rendering (SPA):** No Server-Side Rendering (SSR) is implemented.
+- **Simulated Billing:** `subscribeToPlan` records subscriptions and `Payment` rows in PostgreSQL via Prisma `$transaction`, without a live Stripe/Razorpay/PayPal payment gateway.
+- **Internal LLM Evals Only:** `npm run eval` evaluates internal pipeline behavior; no cross-provider benchmarks (e.g., Gemini vs. OpenAI/Anthropic) are included.
+- **Google OAuth Credentials:** Live Google login requires `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `GOOGLE_CALLBACK_URL` in `.env` (mocked in automated tests).
 
 ---
 
@@ -67,7 +79,7 @@ The application follows a traditional MERN-stack pattern augmented with AI capab
 ```text
 ai-creatorhub/
 ├── src/                 # Frontend React application
-│   ├── components/      # Reusable UI components
+│   ├── components/      # Reusable UI components (incl. AuthenticatedImage.tsx)
 │   ├── context/         # React Context (Auth)
 │   ├── pages/           # Route views (Dashboard, AI Assistant, etc.)
 │   └── services/        # API client configuration
@@ -78,8 +90,12 @@ ai-creatorhub/
 │   ├── routes/          # API route definitions
 │   ├── services/        # External services (Gemini AI tools)
 │   ├── tests/           # Unit and API integration tests
-│   ├── utils/           # Helper functions (Prompt Defense)
+│   ├── utils/           # Helper functions (jwtConfig.ts, geminiConfig.ts, Prompt Defense)
 │   └── validators/      # Zod validation schemas
+├── prisma/              # PostgreSQL Prisma schema, seed, and migrations
+│   ├── migrations/      # SQL migration history
+│   ├── schema.prisma    # Billing/subscription relational schema
+│   └── seed.ts          # Plan seeding script
 ├── uploads/             # Media upload directory
 ├── server.ts            # Backend application entry point
 ├── package.json         # Project dependencies & scripts
@@ -153,11 +169,19 @@ npm run dev
 
 ## 🧪 Testing
 
-We use Vitest and Supertest for our automated testing suite.
+We use Vitest, Supertest, and `MongoMemoryServer` for our automated testing suite (**34 test files, 259 tests**).
+- MongoDB model and API integration tests run against an in-memory `MongoMemoryServer` instance.
+- External services (Google Gemini SDK, Google OAuth token/userinfo endpoints, Redis in unit tests, and Prisma in `server/tests/api/billing.test.ts`) are mocked, so `npm test` runs offline without live external credentials.
 
-**Run the complete test suite (Unit & Integration):**
+**Run the complete test suite (Unit, API & Eval):**
 ```bash
-npx vitest run
+npm test
+```
+
+**Run TypeScript typecheck and production build:**
+```bash
+npm run lint
+npm run build
 ```
 
 ---
@@ -165,7 +189,7 @@ npx vitest run
 ## 🛡️ Security & Architecture Notes
 
 - **Prompt Injection Defense**: All AI prompts pass through a strict sanitization layer (`server/utils/promptDefense.ts`) to prevent system instruction overrides.
-- **Authentication**: Passwords are one-way hashed using `bcrypt` before storage. Sessions are managed via HttpOnly/Bearer JSON Web Tokens.
+- **Authentication**: Passwords are one-way hashed using `bcryptjs` before storage. Sessions are managed via Bearer JSON Web Tokens (stored in `localStorage` on the frontend).
 - **Rate Limiting**: Applied to sensitive routes (Auth, AI Generation) to prevent brute force and DoS attacks.
 - **Data Validation**: Request bodies are strictly validated against `Zod` schemas before hitting the controllers.
 

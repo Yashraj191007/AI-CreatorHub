@@ -82,7 +82,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
 
         <div className="p-4 border-t border-slate-800/80 bg-slate-900/50">
           <div className="bg-slate-800/50 p-3 rounded-xl border border-slate-700/40 text-xs text-slate-400">
-            <p className="font-semibold text-slate-300 mb-0.5">Gemini 2.5 Flash</p>
+            <p className="font-semibold text-slate-300 mb-0.5">Gemini 3.6 Flash</p>
             <p className="text-[10px] text-slate-400">Server-side AI with Prompt Injection Defense & Function Calling enabled.</p>
           </div>
         </div>
